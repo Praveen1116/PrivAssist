@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT_DIR))
 from src.data_locator import locate_user_records
 from src.redactor import redact_records
 from src.policy_rag import search_policy
+from src.schemas import TOOL_SCHEMAS, ClassificationOutput, FinalDecisionOutput
 
 load_dotenv()
 
@@ -44,17 +45,18 @@ def request_classifier_agent(raw_request: str) -> dict:
             content = res.choices[0].message.content.strip()
             if "{" in content and "}" in content:
                 content = content[content.find("{"):content.rfind("}")+1]
-                return json.loads(content)
+                parsed = json.loads(content)
+                return ClassificationOutput(**parsed).model_dump()
         except Exception:
             pass
 
-    # Deterministic fallback classifier
+    # Deterministic fallback classifier validated via Pydantic schema
     text = raw_request.lower()
     if any(w in text for w in ["delete", "erase", "remove", "wipe", "purge"]):
-        return {"label": "erasure", "confidence": 0.99}
+        return ClassificationOutput(label="erasure", confidence=0.99).model_dump()
     elif any(w in text for w in ["correct", "update", "change", "modify", "rectify"]):
-        return {"label": "correction", "confidence": 0.98}
-    return {"label": "access", "confidence": 0.97}
+        return ClassificationOutput(label="correction", confidence=0.98).model_dump()
+    return ClassificationOutput(label="access", confidence=0.97).model_dump()
 
 # 2. Fan-Out Branch per Data System
 def execute_system_branch(system: str, records: list, intent: str, user_crm: dict) -> dict:
