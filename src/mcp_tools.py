@@ -39,14 +39,15 @@ def reset_sandbox_state() -> dict[str, Any]:
         for name in SEED_FILES:
             shutil.copy2(DATA_DIR / name, RUNTIME_DIR / name)
         (RUNTIME_DIR / "hitl_queue.json").write_text("[]", encoding="utf-8")
-        return {"status": "reset_complete", "files": list(SEED_FILES) + ["hitl_queue.json"]}
+        (RUNTIME_DIR / "tickets.json").write_text("[]", encoding="utf-8")
+        return {"status": "reset_complete", "files": list(SEED_FILES) + ["hitl_queue.json", "tickets.json"]}
 
 
 def _read_rt(name: str) -> Any:
     with _STATE_LOCK:
         _ensure_runtime()
         path = RUNTIME_DIR / name
-        if not path.exists() and name == "hitl_queue.json":
+        if not path.exists() and name in ("hitl_queue.json", "tickets.json"):
             path.write_text("[]", encoding="utf-8")
         return json.loads(path.read_text(encoding="utf-8"))
 
@@ -73,6 +74,7 @@ def get_runtime_snapshot() -> dict[str, Any]:
         "it_assets": _read_rt("it_assets.json"),
         "audit_log": _read_rt("audit_log.json"),
         "hitl_queue": _read_rt("hitl_queue.json"),
+        "tickets": _read_rt("tickets.json"),
     }
 
 
@@ -249,6 +251,55 @@ def write_audit_log(entry: dict[str, Any]) -> dict[str, Any]:
         logs.append(record)
         _write_rt("audit_log.json", logs)
         return record
+
+
+@mcp.tool()
+def create_ticket(
+    request_id: str,
+    emp_id: str,
+    employee_name: str,
+    category: str,
+    title: str,
+    assignee: str = "IT Operations",
+    priority: str = "MEDIUM",
+) -> dict[str, Any]:
+    """Raises an HR/IT/Security ticket idempotently by (request_id, category)."""
+    with _STATE_LOCK:
+        tickets = _read_rt("tickets.json")
+        existing = next(
+            (t for t in tickets if t["request_id"] == request_id and t["category"] == category and t["status"] == "OPEN"),
+            None,
+        )
+        if existing:
+            return existing
+        tkt = {
+            "ticket_id": f"TKT-{len(tickets) + 101:03d}",
+            "request_id": request_id,
+            "emp_id": emp_id,
+            "employee_name": employee_name,
+            "category": category,
+            "title": title,
+            "assignee": assignee,
+            "priority": priority,
+            "status": "OPEN",
+            "created_at": datetime.now().isoformat(),
+        }
+        tickets.append(tkt)
+        _write_rt("tickets.json", tickets)
+        return tkt
+
+
+def resolve_ticket(ticket_id: str, resolver: str = "IT Operations") -> dict[str, Any]:
+    with _STATE_LOCK:
+        tickets = _read_rt("tickets.json")
+        tkt = next((t for t in tickets if t["ticket_id"] == ticket_id), None)
+        if not tkt:
+            return {"status": "not_found", "ticket_id": ticket_id}
+        tkt["status"] = "RESOLVED"
+        tkt["resolved_by"] = resolver
+        tkt["resolved_at"] = datetime.now().isoformat()
+        _write_rt("tickets.json", tickets)
+        return {"status": "RESOLVED", "ticket": tkt}
 
 
 if __name__ == "__main__":

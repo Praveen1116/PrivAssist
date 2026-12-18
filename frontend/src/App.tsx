@@ -43,7 +43,12 @@ export default function App() {
 
   const navItems: Array<{ key: TabKey; label: string; icon: typeof Bot; badge?: number }> = [
     { key: 'copilot', label: 'HR Copilot', icon: Bot },
-    { key: 'hitl', label: 'Approvals', icon: ShieldAlert, badge: dash?.metrics.pending_hitl ?? 0 },
+    {
+      key: 'hitl',
+      label: 'Approvals & Tickets',
+      icon: ShieldAlert,
+      badge: (dash?.metrics.pending_hitl ?? 0) + (dash?.metrics.open_tickets ?? 0),
+    },
     { key: 'rbac', label: 'RBAC & Directory', icon: Users },
     { key: 'roi', label: 'ROI & Audit', icon: TrendingUp },
   ];
@@ -119,6 +124,8 @@ export default function App() {
         ) : tab === 'hitl' ? (
           <HitlQueueView
             tickets={dash?.hitl_queue ?? []}
+            hrTickets={dash?.tickets ?? []}
+            employees={dash?.employees ?? []}
             onUpdated={refresh}
             onGoCopilot={() => setTab('copilot')}
           />

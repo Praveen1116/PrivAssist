@@ -370,6 +370,15 @@ export function CopilotView({
                       ₹{result.roi.monthly_cost_reclaimed_inr.toLocaleString('en-IN')}/mo reclaimed
                     </span>
                   )}
+                  {result.tickets_raised && result.tickets_raised.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={onGoHitl}
+                      className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 font-medium text-neutral-800 hover:bg-neutral-50"
+                    >
+                      Ticket: {result.tickets_raised[0].ticket_id}
+                    </button>
+                  )}
                   {result.status === 'PENDING_HITL' && (
                     <button
                       type="button"

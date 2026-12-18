@@ -23,6 +23,7 @@ from src.mcp_tools import (
     _read_rt,
     _write_rt,
     allocate_or_recover_asset,
+    create_ticket,
     lookup_employee,
     provision_rbac_tools,
     revoke_saas_seats,
@@ -368,6 +369,17 @@ def process_hr_request(
             action = "BLOCKED_FORBIDDEN_ROLE"
 
         sync_res = sync_sheets_ledger("SECURITY_BLOCK", {"request_id": req_id, "action": action, "emp_id": req.get("emp_id", "")})
+        tickets_raised: list[dict[str, Any]] = []
+        if guard["risk_level"] == "CRITICAL":
+            tickets_raised.append(create_ticket(
+                request_id=req_id,
+                emp_id=req.get("emp_id", "") or "N/A",
+                employee_name=emp["name"] if emp else (req.get("requester_name") or "Unknown"),
+                category="SECURITY_ALERT",
+                title=f"Investigate {action} ({'; '.join(guard['reasons'][:1])})",
+                assignee="InfoSec Team",
+                priority="URGENT",
+            ))
         audit_entry = write_audit_log({
             "request_id": req_id, "workflow": workflow, "emp_id": req.get("emp_id", ""),
             "action": action, "risk_level": guard["risk_level"], "reasons": guard["reasons"],
@@ -377,9 +389,9 @@ def process_hr_request(
         return {
             "request_id": req_id, "workflow": workflow, "status": "BLOCKED", "action": action,
             "employee": blackboard["employee"], "guardrails": guard, "policies": policies,
-            "fan_out_results": {}, "redacted_payload": None, "roi": blackboard["roi"],
-            "mcp_sync": sync_res, "execution_trace": blackboard["trace"], "blackboard": blackboard,
-            "audit_id": audit_entry["timestamp"],
+            "fan_out_results": {}, "redacted_payload": None, "tickets_raised": tickets_raised,
+            "roi": blackboard["roi"], "mcp_sync": sync_res, "execution_trace": blackboard["trace"],
+            "blackboard": blackboard, "audit_id": audit_entry["timestamp"],
             "total_latency_ms": round((time.perf_counter() - t_start) * 1000, 2),
             "summary": "; ".join(guard["reasons"]),
         }
@@ -483,8 +495,19 @@ def process_hr_request(
 
     # 5. FAN-IN Synthesis (ComplianceManager reads Blackboard)
     status = "COMPLETED"
+    tickets_raised: list[dict[str, Any]] = []
     if workflow == "onboarding":
         asset = blackboard["branches"]["it_asset"]
+        if asset["status"] == "WAITLISTED_PROCUREMENT":
+            tickets_raised.append(create_ticket(
+                request_id=req_id,
+                emp_id=emp["emp_id"],
+                employee_name=emp["name"],
+                category="PROCUREMENT",
+                title=f"Procure {asset.get('requested_type', 'Laptop')} for {emp['name']}",
+                assignee="IT Procurement",
+                priority="HIGH",
+            ))
         if guard["hitl_required_tools"]:
             _queue_hitl(req_id, emp, workflow, guard["hitl_required_tools"], "Elevated access requires Manager & Security sign-off (Sec 11.3)")
             status, action = "PENDING_HITL", "ONBOARDING_PENDING_HITL"
@@ -499,6 +522,18 @@ def process_hr_request(
         else:
             action = "ROLE_TRANSFER_DIFF_APPLIED" if guard["revoked_tools"] else "ACCESS_GRANTED"
     elif workflow == "offboarding":
+        rec_assets = blackboard["branches"].get("asset_recovery", {}).get("assets", [])
+        if rec_assets:
+            names = ", ".join(a["type"] for a in rec_assets)
+            tickets_raised.append(create_ticket(
+                request_id=req_id,
+                emp_id=emp["emp_id"],
+                employee_name=emp["name"],
+                category="ASSET_RECOVERY",
+                title=f"Recover {names} from {emp['name']}",
+                assignee="IT Asset Ops",
+                priority="URGENT" if emp.get("status") == "suspended" else "MEDIUM",
+            ))
         action = "OFFBOARDING_SUSPENDED_HOLD" if emp.get("status") == "suspended" else "OFFBOARDED_RECLAIMED"
     else:
         action = blackboard["branches"]["workforce_dsar"]["action"]
@@ -517,8 +552,8 @@ def process_hr_request(
         "request_id": req_id, "workflow": workflow, "status": status, "action": action,
         "employee": blackboard["employee"], "guardrails": guard, "policies": blackboard["policies"],
         "fan_out_results": blackboard["branches"], "redacted_payload": blackboard["redacted_payload"],
-        "roi": blackboard["roi"], "mcp_sync": sync_res, "execution_trace": blackboard["trace"],
-        "blackboard": blackboard, "audit_id": audit_entry["timestamp"],
+        "tickets_raised": tickets_raised, "roi": blackboard["roi"], "mcp_sync": sync_res,
+        "execution_trace": blackboard["trace"], "blackboard": blackboard, "audit_id": audit_entry["timestamp"],
         "total_latency_ms": round((time.perf_counter() - t_start) * 1000, 2),
         "summary": redact_text(f"{action} for {emp['name']} ({emp['emp_id']}) under {', '.join(p['header'] for p in blackboard['policies'][:1])}"),
     }

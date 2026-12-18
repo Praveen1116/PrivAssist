@@ -101,6 +101,21 @@ export interface EmployeeRecord {
   third_party_referee?: string;
 }
 
+export interface TicketRecord {
+  ticket_id: string;
+  request_id: string;
+  emp_id: string;
+  employee_name: string;
+  category: 'IT_SUPPORT' | 'PROCUREMENT' | 'ASSET_RECOVERY' | 'HR_OPS' | 'SECURITY_ALERT';
+  title: string;
+  assignee: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  status: 'OPEN' | 'RESOLVED';
+  created_at: string;
+  resolved_by?: string;
+  resolved_at?: string;
+}
+
 export interface ProcessHRResponse {
   request_id: string;
   workflow: WorkflowType;
@@ -111,6 +126,7 @@ export interface ProcessHRResponse {
   policies: PolicyHit[];
   fan_out_results: Record<string, unknown>;
   redacted_payload: EmployeeRecord | null;
+  tickets_raised?: TicketRecord[];
   roi: ROIMetrics;
   mcp_sync: { mode: MCPMode; synced: boolean; fallback_reason?: string };
   execution_trace: ExecutionStep[];
@@ -179,12 +195,14 @@ export interface DashboardData {
     hours_saved: number;
     blocked_threats: number;
     pending_hitl: number;
+    open_tickets: number;
     audit_events: number;
   };
   employees: EmployeeRecord[];
   saas_licenses: SaaSLicense[];
   it_assets: ITAsset[];
   hitl_queue: HITLTicket[];
+  tickets: TicketRecord[];
   audit_log: AuditEntry[];
 }
 

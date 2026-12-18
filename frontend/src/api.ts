@@ -7,6 +7,7 @@ import type {
   ProcessHRPayload,
   ProcessHRResponse,
   RBACMatrixData,
+  TicketRecord,
 } from './types';
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';
@@ -39,6 +40,18 @@ export const api = {
   policySearch: (q: string, n = 3) =>
     request<PolicyHit[]>(`/api/policy/search?q=${encodeURIComponent(q)}&n=${n}`),
   reset: () => request<{ status: string }>('/api/reset', { method: 'POST' }),
+  createTicket: (body: {
+    emp_id?: string;
+    category: TicketRecord['category'];
+    title: string;
+    assignee: string;
+    priority: TicketRecord['priority'];
+  }) => request<TicketRecord>('/api/tickets', { method: 'POST', body: JSON.stringify(body) }),
+  resolveTicket: (ticketId: string, resolver: string) =>
+    request<{ status: string; ticket: TicketRecord }>(`/api/tickets/${encodeURIComponent(ticketId)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolver }),
+    }),
   setMode: (mode: 'live' | 'sandbox') =>
     request<{ mcp_mode: MCPMode }>('/api/mode', { method: 'POST', body: JSON.stringify({ mode }) }),
 };

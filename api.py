@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from src.guardrails import load_rbac_matrix
-from src.mcp_tools import get_mcp_mode, get_runtime_snapshot, reset_sandbox_state
+from src.mcp_tools import create_ticket, get_mcp_mode, get_runtime_snapshot, lookup_employee, reset_sandbox_state, resolve_ticket
 from src.policy_rag import load_and_index_policy, search_policy
 from src.privacy_desk import list_hitl_queue, process_hr_request, resolve_hitl_decision
 from src.redactor import redact_employee_record
@@ -55,6 +55,18 @@ class ProcessHRPayload(BaseModel):
 
 class ModePayload(BaseModel):
     mode: Literal["live", "sandbox"]
+
+
+class CreateTicketPayload(BaseModel):
+    emp_id: str = ""
+    category: Literal["IT_SUPPORT", "PROCUREMENT", "ASSET_RECOVERY", "HR_OPS", "SECURITY_ALERT"] = "HR_OPS"
+    title: str
+    assignee: str = "HR & IT Ops"
+    priority: Literal["LOW", "MEDIUM", "HIGH", "URGENT"] = "MEDIUM"
+
+
+class ResolveTicketPayload(BaseModel):
+    resolver: str = "IT & HR Ops"
 
 
 @app.get("/api/health")
@@ -104,6 +116,7 @@ def dashboard() -> dict[str, Any]:
     seats = snap["saas_licenses"]
     audit = snap["audit_log"]
     hitl = snap["hitl_queue"]
+    tickets = snap["tickets"]
 
     revoked_seats = [s for s in seats if s["status"] == "revoked"]
     active_seats = [s for s in seats if s["status"] == "active"]
@@ -111,6 +124,7 @@ def dashboard() -> dict[str, Any]:
     monthly_active_spend = sum(s["monthly_cost_inr"] for s in active_seats)
     hours_saved = round(sum(a.get("roi", {}).get("hours_saved", 0.0) for a in audit), 1)
     blocked_count = sum(1 for a in audit if str(a.get("action", "")).startswith("BLOCKED_"))
+    open_tickets = sum(1 for t in tickets if t["status"] == "OPEN")
 
     return {
         "mcp_mode": snap["mcp_mode"],
@@ -124,14 +138,38 @@ def dashboard() -> dict[str, Any]:
             "hours_saved": hours_saved,
             "blocked_threats": blocked_count,
             "pending_hitl": sum(1 for h in hitl if h["status"] == "PENDING_APPROVAL"),
+            "open_tickets": open_tickets,
             "audit_events": len(audit),
         },
         "employees": safe_employees,
         "saas_licenses": seats,
         "it_assets": snap["it_assets"],
         "hitl_queue": hitl,
+        "tickets": list(reversed(tickets)),
         "audit_log": list(reversed(audit)),
     }
+
+
+@app.post("/api/tickets")
+def raise_ticket(body: CreateTicketPayload) -> dict[str, Any]:
+    emp = lookup_employee(emp_id=body.emp_id) if body.emp_id else None
+    return create_ticket(
+        request_id=f"MANUAL-{body.emp_id or 'HR'}",
+        emp_id=body.emp_id or "N/A",
+        employee_name=emp["name"] if emp else "General HR",
+        category=body.category,
+        title=body.title,
+        assignee=body.assignee,
+        priority=body.priority,
+    )
+
+
+@app.post("/api/tickets/{ticket_id}/resolve")
+def close_ticket(ticket_id: str, body: ResolveTicketPayload) -> dict[str, Any]:
+    res = resolve_ticket(ticket_id, body.resolver)
+    if res["status"] == "not_found":
+        raise HTTPException(status_code=404, detail=f"Ticket {ticket_id} not found")
+    return res
 
 
 @app.post("/api/reset")
