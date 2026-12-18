@@ -83,14 +83,14 @@ export function HitlQueueView({ tickets, onUpdated, onGoCopilot }: HitlQueueView
             <p className="text-sm font-medium text-neutral-900">No requests waiting in HITL queue</p>
             <p className="mt-1 text-xs text-neutral-500">
               Run <span className="font-mono text-neutral-800">HR-001</span> or{' '}
-              <span className="font-mono text-neutral-800">HR-008</span> in AI Ops Copilot to trigger an elevated gate.
+              <span className="font-mono text-neutral-800">HR-008</span> in HR Copilot to trigger an elevated gate.
             </p>
             <button
               type="button"
               onClick={onGoCopilot}
               className="mt-4 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800"
             >
-              Open AI Ops Copilot
+              Open HR Copilot
             </button>
           </div>
         ) : (

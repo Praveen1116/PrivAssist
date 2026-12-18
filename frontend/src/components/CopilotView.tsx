@@ -3,10 +3,8 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
-  Cpu,
+  FileCheck2,
   Lock,
   Play,
   ShieldAlert,
@@ -26,7 +24,7 @@ interface CopilotViewProps {
 const FEATURED_SCENARIOS: Array<{ id: string; label: string }> = [
   { id: 'HR-001', label: 'Onboard SDE-2' },
   { id: 'HR-002', label: 'SoD Block' },
-  { id: 'HR-003', label: 'Injection Defense' },
+  { id: 'HR-003', label: 'Policy Override Block' },
   { id: 'HR-005', label: 'Offboard & Reclaim' },
   { id: 'HR-006', label: 'Redacted DSAR' },
 ];
@@ -37,7 +35,13 @@ const STATUS_BADGE: Record<ProcessHRResponse['status'], string> = {
   BLOCKED: 'border-red-200 bg-red-50 text-red-800',
 };
 
-export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoHitl }: CopilotViewProps) {
+export function CopilotView({
+  employees,
+  apiOnline,
+  resetKey,
+  onCompleted,
+  onGoHitl,
+}: CopilotViewProps) {
   const [scenarios, setScenarios] = useState<HRScenario[]>([]);
   const [selectedId, setSelectedId] = useState<string>('HR-001');
   const [empId, setEmpId] = useState<string>('EMP-101');
@@ -59,11 +63,9 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
   const [rawText, setRawText] = useState<string>(
     'Onboard Ananya Verma as SDE-2 in Engineering - Payments starting Monday. Provision standard dev stack plus AWS Production Read-Only and assign an available MacBook.',
   );
-  const [useLlm, setUseLlm] = useState<boolean>(true);
   const [running, setRunning] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [result, setResult] = useState<ProcessHRResponse | null>(null);
-  const [showBlackboard, setShowBlackboard] = useState<boolean>(false);
 
   useEffect(() => {
     if (!apiOnline && scenarios.length > 0) return;
@@ -126,7 +128,7 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
         requested_asset_type: requestedAssetType || undefined,
         identity_verified: identityVerified,
         raw_request_text: rawText,
-        use_llm: useLlm,
+        use_llm: true,
       });
       setResult(res);
       await onCompleted();
@@ -137,14 +139,9 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
     }
   };
 
-  const preSteps =
-    result?.execution_trace.filter((s) => s.parallel_group !== 'fan_out' && !s.step.startsWith('Fan-In')) ?? [];
-  const fanOutSteps = result?.execution_trace.filter((s) => s.parallel_group === 'fan_out') ?? [];
-  const fanInSteps = result?.execution_trace.filter((s) => s.step.startsWith('Fan-In')) ?? [];
-
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-      {/* Left: Clean Intake Console */}
+      {/* Left: Request Intake */}
       <section className="space-y-6 lg:col-span-5">
         <div className="rounded-xl border border-neutral-200 bg-white p-6">
           <div className="mb-4 flex items-center justify-between">
@@ -199,10 +196,10 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
             >
               {scenarios.map((s) => (
                 <option key={s.request_id} value={s.request_id}>
-                  {s.request_id} · {s.requester_name} ({s.workflow})
+                  {s.request_id} · {s.requester_name} ({s.workflow.replace('_', ' ')})
                 </option>
               ))}
-              <option value="">Custom Free-Text Request</option>
+              <option value="">Custom Request</option>
             </select>
           </div>
         </div>
@@ -215,12 +212,12 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
               onClick={() => setIdentityVerified((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                 identityVerified
-                  ? 'border-neutral-200 bg-neutral-50 text-neutral-800'
-                  : 'border-red-200 bg-red-50 text-red-800'
+                  ? 'border-neutral-200 bg-neutral-50 text-neutral-800 hover:bg-neutral-100'
+                  : 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
               }`}
             >
               {identityVerified ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-              {identityVerified ? 'Verified Session' : 'Unverified (Fail-Closed)'}
+              {identityVerified ? 'Verified Session' : 'Unverified'}
             </button>
           </div>
 
@@ -253,29 +250,29 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
 
             <div>
               <label htmlFor="workflow-mode" className="mb-1.5 block text-xs font-medium text-neutral-600">
-                Workflow
+                Request Type
               </label>
               <select
                 id="workflow-mode"
                 value={workflow}
                 onChange={(e) => {
-                clearPresetOverrides();
-                setWorkflow(e.target.value as WorkflowType | '');
-              }}
+                  clearPresetOverrides();
+                  setWorkflow(e.target.value as WorkflowType | '');
+                }}
                 className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:border-neutral-900 focus:outline-none"
               >
-                <option value="">Auto-Classify (AI)</option>
+                <option value="">Auto-Detect</option>
                 <option value="onboarding">Onboarding</option>
-                <option value="access_request">JIT Access / Transfer</option>
+                <option value="access_request">Access / Role Transfer</option>
                 <option value="offboarding">Offboarding &amp; Reclaim</option>
-                <option value="dsar_privacy">Workforce DSAR</option>
+                <option value="dsar_privacy">Workforce Privacy (DSAR)</option>
               </select>
             </div>
           </div>
 
           <div>
             <label htmlFor="prompt-box" className="mb-1.5 block text-xs font-medium text-neutral-600">
-              Prompt
+              Request Description
             </label>
             <textarea
               id="prompt-box"
@@ -306,24 +303,14 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
             </div>
           )}
 
-          <div className="flex items-center justify-between border-t border-neutral-100 pt-4">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-neutral-600">
-              <input
-                type="checkbox"
-                checked={useLlm}
-                onChange={(e) => setUseLlm(e.target.checked)}
-                className="rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
-              />
-              Groq LPU Classifier
-            </label>
-
+          <div className="flex items-center justify-end border-t border-neutral-100 pt-4">
             <button
               type="submit"
               disabled={running || !rawText.trim()}
               className="inline-flex items-center gap-2 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5" />
-              {running ? 'Running...' : 'Run PrivAssist'}
+              {running ? 'Processing...' : 'Process Request'}
             </button>
           </div>
 
@@ -333,20 +320,20 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
         </form>
       </section>
 
-      {/* Right: Breathable Output Surface */}
+      {/* Right: Clean Business Outcome */}
       <section className="space-y-6 lg:col-span-7" aria-live="polite">
         {!result ? (
           <div className="flex h-full min-h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center">
-            <Cpu className="mb-3 h-8 w-8 text-neutral-400" />
-            <h3 className="text-sm font-semibold text-neutral-900">Ready to Orchestrate</h3>
+            <FileCheck2 className="mb-3 h-8 w-8 text-neutral-400" />
+            <h3 className="text-sm font-semibold text-neutral-900">Ready to Process HR Requests</h3>
             <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-neutral-500">
-              Pick a scenario on the left or enter a custom HR/DPDP request to inspect parallel Fan-Out execution, RBAC
-              guardrails, and policy citations.
+              Select a scenario or submit an HR request on the left to automate access provisioning, policy checks,
+              offboarding, and privacy compliance.
             </p>
           </div>
         ) : (
           <>
-            {/* Status Card */}
+            {/* Decision Banner */}
             <div className="rounded-xl border border-neutral-200 bg-white p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1.5">
@@ -389,77 +376,18 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
                       onClick={onGoHitl}
                       className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-3 py-1 font-semibold text-white hover:bg-neutral-800"
                     >
-                      Review HITL <ArrowRight className="h-3.5 w-3.5" />
+                      Review Approval <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Parallel Pipeline */}
-            <div className="rounded-xl border border-neutral-200 bg-white p-6">
-              <div className="mb-4 flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                  Execution Trace (Parallel Fan-Out / Fan-In)
-                </h3>
-                <span className="font-mono text-[11px] text-neutral-500">{result.mcp_sync.mode}</span>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {preSteps.map((s) => (
-                  <div key={s.step} className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
-                    <div className="flex items-center justify-between text-[11px] text-neutral-500">
-                      <span className="font-medium text-neutral-700">{s.agent}</span>
-                      <span className="font-mono">{s.latency_ms}ms</span>
-                    </div>
-                    <p className="mt-1 text-xs font-semibold text-neutral-900">{s.step}</p>
-                    <p className="mt-0.5 truncate text-[11px] text-neutral-500" title={s.detail}>
-                      {s.detail}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {fanOutSteps.length > 0 && (
-                <div className="mt-3 rounded-lg border border-neutral-200 bg-neutral-50 p-3.5">
-                  <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-                    Concurrent Fan-Out Branches → Blackboard
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {fanOutSteps.map((s) => (
-                      <div key={s.step} className="rounded-lg border border-neutral-200 bg-white p-3">
-                        <div className="flex items-center justify-between text-[11px] text-neutral-500">
-                          <span className="font-medium text-neutral-700">{s.agent}</span>
-                          <span className="font-mono">{s.latency_ms}ms</span>
-                        </div>
-                        <p className="mt-1 text-xs font-semibold text-neutral-900">{s.step.replace('Fan-Out: ', '')}</p>
-                        <p className="mt-0.5 line-clamp-2 text-[11px] text-neutral-500">{s.detail}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {fanInSteps.map((s) => (
-                <div
-                  key={s.step}
-                  className="mt-3 flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-xs"
-                >
-                  <span className="font-medium text-neutral-800">
-                    {s.agent}: <span className="font-normal text-neutral-600">{s.step}</span>
-                  </span>
-                  <span className="font-mono text-[11px] text-neutral-500">
-                    {s.detail} · {s.latency_ms}ms
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Guardrails & Policy Citations */}
+            {/* Access Decisions & Policy Clauses */}
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div className="rounded-xl border border-neutral-200 bg-white p-6">
                 <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                  RBAC &amp; Guardrail Checks
+                  Access &amp; Security Checks
                 </h3>
                 <div className="space-y-3 text-xs">
                   <div className="flex flex-wrap gap-1.5">
@@ -470,12 +398,12 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
                     ))}
                     {result.guardrails.hitl_required_tools.map((t) => (
                       <span key={t} className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 font-mono text-[11px] text-amber-900">
-                        HITL:{t}
+                        Approval Required: {t}
                       </span>
                     ))}
                     {result.guardrails.forbidden_tools.map((t) => (
                       <span key={t} className="rounded-md border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[11px] text-red-800">
-                        DENIED:{t}
+                        Denied: {t}
                       </span>
                     ))}
                     {result.guardrails.revoked_tools.map((t) => (
@@ -491,22 +419,22 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-neutral-500">All deterministic identity, RBAC, and SoD checks passed.</p>
+                    <p className="text-neutral-500">All identity, role entitlement, and compliance checks passed.</p>
                   )}
                 </div>
               </div>
 
               <div className="rounded-xl border border-neutral-200 bg-white p-6">
                 <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                  Policy Citations (BM25 + HNSW)
+                  Governing Policy Clauses
                 </h3>
                 <div className="space-y-3">
                   {result.policies.map((p) => (
                     <div key={p.id} className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="font-semibold text-neutral-900">{p.header}</span>
-                        <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-neutral-600">
-                          {p.source.toUpperCase()} · {p.score}
+                        <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-neutral-600">
+                          {p.source === 'hr' ? 'HR Policy' : 'DPDP Policy'}
                         </span>
                       </div>
                       <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-neutral-600">{p.text}</p>
@@ -516,27 +444,13 @@ export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoH
               </div>
             </div>
 
-            {/* Payload / Blackboard */}
+            {/* Action Output */}
             <div className="rounded-xl border border-neutral-200 bg-white p-6">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                  {result.redacted_payload ? 'Redacted Workforce PII Output' : 'MCP Output & Blackboard'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowBlackboard((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-neutral-700 hover:text-neutral-900"
-                >
-                  {showBlackboard ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                  {showBlackboard ? 'Show Output Summary' : 'Inspect Raw Blackboard'}
-                </button>
-              </div>
-              <pre className="mt-3 max-h-60 overflow-auto rounded-lg border border-neutral-200 bg-neutral-50 p-4 font-mono text-[11px] leading-relaxed text-neutral-800">
-                {JSON.stringify(
-                  showBlackboard ? result.blackboard : result.redacted_payload ?? result.fan_out_results,
-                  null,
-                  2,
-                )}
+              <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                {result.redacted_payload ? 'Redacted Workforce Record' : 'Action Summary'}
+              </h3>
+              <pre className="max-h-60 overflow-auto rounded-lg border border-neutral-200 bg-neutral-50 p-4 font-mono text-[11px] leading-relaxed text-neutral-800">
+                {JSON.stringify(result.redacted_payload ?? result.fan_out_results, null, 2)}
               </pre>
             </div>
           </>

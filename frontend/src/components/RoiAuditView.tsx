@@ -77,12 +77,14 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
         </div>
       </section>
 
-      {/* Hybrid Policy RAG Explorer */}
+      {/* Policy Lookup */}
       <section className="rounded-xl border border-neutral-200 bg-white p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-neutral-900">Hybrid Policy RAG Explorer</h2>
-            <p className="mt-0.5 text-xs text-neutral-500">BM25 lexical + ChromaDB HNSW cosine retrieval fused via RRF</p>
+            <h2 className="text-sm font-semibold text-neutral-900">HR &amp; DPDP Policy Lookup</h2>
+            <p className="mt-0.5 text-xs text-neutral-500">
+              Search onboarding, access governance, offboarding, and statutory retention rules
+            </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {SAMPLE_QUERIES.map((sq) => (
@@ -121,7 +123,7 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
             className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
           >
             <Search className="h-3.5 w-3.5" />
-            {searching ? 'Searching...' : 'Retrieve Clauses'}
+            {searching ? 'Searching...' : 'Search Policy'}
           </button>
         </form>
 
@@ -131,8 +133,8 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
               <div key={h.id} className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-4">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="font-semibold text-neutral-900">{h.header}</span>
-                  <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-neutral-600">
-                    {h.source.toUpperCase()} · {h.score}
+                  <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-neutral-600">
+                    {h.source === 'hr' ? 'HR Policy' : 'DPDP Policy'}
                   </span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-neutral-600">{h.text}</p>
@@ -144,7 +146,7 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
 
       {/* Immutable Audit Log */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-neutral-900">Compliance &amp; MCP Audit Log ({auditLog.length})</h2>
+        <h2 className="text-sm font-semibold text-neutral-900">Compliance Audit Log ({auditLog.length})</h2>
         <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-neutral-200 bg-neutral-50 text-neutral-500">
@@ -154,14 +156,13 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
                 <th className="px-4 py-3 font-medium">Workflow</th>
                 <th className="px-4 py-3 font-medium">Employee</th>
                 <th className="px-4 py-3 font-medium">Action</th>
-                <th className="px-4 py-3 font-medium">MCP Mode</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
               {auditLog.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-neutral-400">
-                    No audit events recorded yet. Run a request in AI Ops Copilot to populate the log.
+                  <td colSpan={5} className="px-4 py-8 text-center text-neutral-400">
+                    No audit events recorded yet. Run a request in HR Copilot to populate the log.
                   </td>
                 </tr>
               ) : (
@@ -171,7 +172,7 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
                       {a.timestamp.replace('T', ' ').slice(0, 19)}
                     </td>
                     <td className="px-4 py-3 font-mono text-neutral-900">{a.request_id}</td>
-                    <td className="px-4 py-3 text-neutral-700">{a.workflow}</td>
+                    <td className="px-4 py-3 text-neutral-700">{a.workflow.replace('_', ' ')}</td>
                     <td className="px-4 py-3 font-mono text-neutral-700">{a.emp_id || '—'}</td>
                     <td className="px-4 py-3">
                       <span
@@ -186,7 +187,6 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
                         {a.action}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-neutral-500">{a.mcp_mode ?? 'LOCAL_SANDBOX'}</td>
                   </tr>
                 ))
               )}
