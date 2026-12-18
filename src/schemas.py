@@ -1,6 +1,6 @@
 """PrivAssist Pydantic data contracts and LLM tool schemas."""
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal
 from pydantic import BaseModel, Field
 
 

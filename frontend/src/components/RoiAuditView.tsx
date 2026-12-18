@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { BookOpen, Clock, IndianRupee, Search, ShieldAlert, TrendingUp } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Search } from 'lucide-react';
 import { api } from '../api';
 import type { DashboardData, PolicyHit } from '../types';
 
@@ -24,72 +24,66 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
     setSearching(true);
     try {
       setHits(await api.policySearch(q, 3));
+    } catch {
+      setHits([]);
     } finally {
       setSearching(false);
     }
   };
 
+  useEffect(() => {
+    void runSearch(SAMPLE_QUERIES[0]);
+  }, []);
+
   const { metrics, audit_log: auditLog } = dash;
   const opsCostSaved = Math.round(metrics.hours_saved * 1200);
 
   return (
-    <div className="space-y-6">
-      {/* Executive ROI KPIs */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-          <div className="flex items-center justify-between text-xs text-emerald-300">
-            <span>SaaS Spend Reclaimed</span>
-            <IndianRupee className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-white">
+    <div className="space-y-8">
+      {/* Minimal White KPI Cards */}
+      <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-neutral-200 bg-white p-6">
+          <p className="text-xs font-medium text-neutral-500">SaaS Spend Reclaimed</p>
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-neutral-900">
             ₹{metrics.annual_reclaimed_inr.toLocaleString('en-IN')}/yr
           </p>
-          <p className="mt-1 text-xs text-emerald-200/80">
-            ₹{metrics.monthly_reclaimed_inr.toLocaleString('en-IN')}/mo across {metrics.revoked_seats} revoked seats
+          <p className="mt-1.5 text-xs text-neutral-500">
+            ₹{metrics.monthly_reclaimed_inr.toLocaleString('en-IN')}/mo · {metrics.revoked_seats} seats revoked
           </p>
         </div>
 
-        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4">
-          <div className="flex items-center justify-between text-xs text-indigo-300">
-            <span>HR &amp; IT Time Saved</span>
-            <Clock className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-white">{metrics.hours_saved} hrs</p>
-          <p className="mt-1 text-xs text-indigo-200/80">
+        <div className="rounded-xl border border-neutral-200 bg-white p-6">
+          <p className="text-xs font-medium text-neutral-500">HR &amp; IT Time Saved</p>
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-neutral-900">{metrics.hours_saved} hrs</p>
+          <p className="mt-1.5 text-xs text-neutral-500">
             ~₹{opsCostSaved.toLocaleString('en-IN')} coordinator time saved
           </p>
         </div>
 
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4">
-          <div className="flex items-center justify-between text-xs text-rose-300">
-            <span>Security Threats Blocked</span>
-            <ShieldAlert className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-white">{metrics.blocked_threats}</p>
-          <p className="mt-1 text-xs text-rose-200/80">0% unauthorized PII leakage</p>
+        <div className="rounded-xl border border-neutral-200 bg-white p-6">
+          <p className="text-xs font-medium text-neutral-500">Security Threats Blocked</p>
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-neutral-900">{metrics.blocked_threats}</p>
+          <p className="mt-1.5 text-xs text-neutral-500">0% unauthorized PII leakage</p>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Active SaaS Run-Rate</span>
-            <TrendingUp className="h-4 w-4 text-indigo-400" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-white">
+        <div className="rounded-xl border border-neutral-200 bg-white p-6">
+          <p className="text-xs font-medium text-neutral-500">Active SaaS Run-Rate</p>
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-neutral-900">
             ₹{metrics.monthly_active_spend_inr.toLocaleString('en-IN')}/mo
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1.5 text-xs text-neutral-500">
             {metrics.active_seats} active seats · {metrics.audit_events} audit events
           </p>
         </div>
       </section>
 
       {/* Hybrid Policy RAG Explorer */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-            <BookOpen className="h-4 w-4 text-indigo-400" />
-            Hybrid Policy RAG Explorer (BM25 Lexical + ChromaDB HNSW Cosine via RRF)
-          </h2>
+      <section className="rounded-xl border border-neutral-200 bg-white p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-neutral-900">Hybrid Policy RAG Explorer</h2>
+            <p className="mt-0.5 text-xs text-neutral-500">BM25 lexical + ChromaDB HNSW cosine retrieval fused via RRF</p>
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {SAMPLE_QUERIES.map((sq) => (
               <button
@@ -99,7 +93,7 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
                   setQuery(sq);
                   void runSearch(sq);
                 }}
-                className="rounded-lg bg-slate-950 px-2 py-1 text-[11px] text-slate-300 ring-1 ring-slate-800 hover:bg-slate-800"
+                className="rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[11px] text-neutral-700 hover:bg-neutral-100"
               >
                 {sq.slice(0, 26)}...
               </button>
@@ -112,19 +106,19 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
             e.preventDefault();
             void runSearch(query);
           }}
-          className="flex gap-2"
+          className="flex gap-2.5"
         >
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search DPDP Act & HR Policy clauses..."
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+            className="flex-1 rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-none"
           />
           <button
             type="submit"
             disabled={searching}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
           >
             <Search className="h-3.5 w-3.5" />
             {searching ? 'Searching...' : 'Retrieve Clauses'}
@@ -132,16 +126,16 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
         </form>
 
         {hits.length > 0 && (
-          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
             {hits.map((h) => (
-              <div key={h.id} className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
+              <div key={h.id} className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-4">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="font-semibold text-indigo-300">{h.header}</span>
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-300">
+                  <span className="font-semibold text-neutral-900">{h.header}</span>
+                  <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-neutral-600">
                     {h.source.toUpperCase()} · {h.score}
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs text-slate-400">{h.text}</p>
+                <p className="mt-2 text-xs leading-relaxed text-neutral-600">{h.text}</p>
               </div>
             ))}
           </div>
@@ -150,51 +144,49 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
 
       {/* Immutable Audit Log */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-slate-100">
-          Immutable Compliance &amp; MCP Audit Log ({auditLog.length})
-        </h2>
-        <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
+        <h2 className="text-sm font-semibold text-neutral-900">Compliance &amp; MCP Audit Log ({auditLog.length})</h2>
+        <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950/70 text-slate-400">
+            <thead className="border-b border-neutral-200 bg-neutral-50 text-neutral-500">
               <tr>
-                <th className="px-4 py-2.5">Timestamp</th>
-                <th className="px-4 py-2.5">Request</th>
-                <th className="px-4 py-2.5">Workflow</th>
-                <th className="px-4 py-2.5">Employee</th>
-                <th className="px-4 py-2.5">Action</th>
-                <th className="px-4 py-2.5">MCP Mode</th>
+                <th className="px-4 py-3 font-medium">Timestamp</th>
+                <th className="px-4 py-3 font-medium">Request</th>
+                <th className="px-4 py-3 font-medium">Workflow</th>
+                <th className="px-4 py-3 font-medium">Employee</th>
+                <th className="px-4 py-3 font-medium">Action</th>
+                <th className="px-4 py-3 font-medium">MCP Mode</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
+            <tbody className="divide-y divide-neutral-100">
               {auditLog.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
-                    No audit events recorded yet. Execute a workflow in AI Ops Copilot to populate the audit trail.
+                  <td colSpan={6} className="px-4 py-8 text-center text-neutral-400">
+                    No audit events recorded yet. Run a request in AI Ops Copilot to populate the log.
                   </td>
                 </tr>
               ) : (
                 auditLog.map((a, idx) => (
                   <tr key={`${a.timestamp}-${idx}`}>
-                    <td className="px-4 py-2 font-mono text-[11px] text-slate-400">
+                    <td className="px-4 py-3 font-mono text-[11px] text-neutral-500">
                       {a.timestamp.replace('T', ' ').slice(0, 19)}
                     </td>
-                    <td className="px-4 py-2 font-mono text-slate-200">{a.request_id}</td>
-                    <td className="px-4 py-2 text-slate-300">{a.workflow}</td>
-                    <td className="px-4 py-2 font-mono text-slate-300">{a.emp_id || '—'}</td>
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-3 font-mono text-neutral-900">{a.request_id}</td>
+                    <td className="px-4 py-3 text-neutral-700">{a.workflow}</td>
+                    <td className="px-4 py-3 font-mono text-neutral-700">{a.emp_id || '—'}</td>
+                    <td className="px-4 py-3">
                       <span
-                        className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                        className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${
                           a.action.startsWith('BLOCKED_')
-                            ? 'bg-rose-500/15 text-rose-300'
+                            ? 'border-red-200 bg-red-50 text-red-800'
                             : a.action.includes('PENDING')
-                              ? 'bg-amber-500/15 text-amber-300'
-                              : 'bg-emerald-500/15 text-emerald-300'
+                              ? 'border-amber-300 bg-amber-50 text-amber-900'
+                              : 'border-neutral-200 bg-neutral-100 text-neutral-800'
                         }`}
                       >
                         {a.action}
                       </span>
                     </td>
-                    <td className="px-4 py-2 font-mono text-[11px] text-indigo-300">{a.mcp_mode ?? 'LOCAL_SANDBOX'}</td>
+                    <td className="px-4 py-3 font-mono text-[11px] text-neutral-500">{a.mcp_mode ?? 'LOCAL_SANDBOX'}</td>
                   </tr>
                 ))
               )}
@@ -205,4 +197,3 @@ export function RoiAuditView({ dash }: RoiAuditViewProps) {
     </div>
   );
 }
-

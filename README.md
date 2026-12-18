@@ -29,7 +29,7 @@
 ```bash
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn api:app --reload --port 8000
+python api.py
 ```
 
 ### 2. Frontend (React + TypeScript + Vite)

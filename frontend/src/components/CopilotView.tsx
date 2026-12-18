@@ -2,19 +2,14 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   Cpu,
-  FileText,
-  GitBranch,
   Lock,
   Play,
   ShieldAlert,
-  ShieldCheck,
-  Sparkles,
   Unlock,
 } from 'lucide-react';
 import { api } from '../api';
@@ -22,26 +17,27 @@ import type { EmployeeRecord, HRScenario, ProcessHRResponse, WorkflowType } from
 
 interface CopilotViewProps {
   employees: EmployeeRecord[];
+  apiOnline: boolean;
+  resetKey: number;
   onCompleted: () => Promise<void>;
   onGoHitl: () => void;
 }
 
-const HERO_IDS = ['HR-001', 'HR-002', 'HR-003', 'HR-005', 'HR-006', 'HR-012', 'HR-015'];
+const FEATURED_SCENARIOS: Array<{ id: string; label: string }> = [
+  { id: 'HR-001', label: 'Onboard SDE-2' },
+  { id: 'HR-002', label: 'SoD Block' },
+  { id: 'HR-003', label: 'Injection Defense' },
+  { id: 'HR-005', label: 'Offboard & Reclaim' },
+  { id: 'HR-006', label: 'Redacted DSAR' },
+];
 
-const STATUS_STYLES: Record<ProcessHRResponse['status'], string> = {
-  COMPLETED: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
-  PENDING_HITL: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
-  BLOCKED: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
+const STATUS_BADGE: Record<ProcessHRResponse['status'], string> = {
+  COMPLETED: 'border-neutral-300 bg-neutral-100 text-neutral-900',
+  PENDING_HITL: 'border-amber-300 bg-amber-50 text-amber-900',
+  BLOCKED: 'border-red-200 bg-red-50 text-red-800',
 };
 
-const RISK_BADGE: Record<string, string> = {
-  LOW: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30',
-  MEDIUM: 'bg-amber-500/15 text-amber-300 ring-amber-500/30',
-  HIGH: 'bg-orange-500/15 text-orange-300 ring-orange-500/30',
-  CRITICAL: 'bg-rose-500/15 text-rose-300 ring-rose-500/30',
-};
-
-export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewProps) {
+export function CopilotView({ employees, apiOnline, resetKey, onCompleted, onGoHitl }: CopilotViewProps) {
   const [scenarios, setScenarios] = useState<HRScenario[]>([]);
   const [selectedId, setSelectedId] = useState<string>('HR-001');
   const [empId, setEmpId] = useState<string>('EMP-101');
@@ -70,12 +66,33 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
   const [showBlackboard, setShowBlackboard] = useState<boolean>(false);
 
   useEffect(() => {
-    void api.scenarios().then((list) => {
-      setScenarios(list);
-      const first = list.find((s) => s.request_id === 'HR-001') ?? list[0];
-      if (first) applyScenario(first);
-    });
-  }, []);
+    if (!apiOnline && scenarios.length > 0) return;
+    void api
+      .scenarios()
+      .then((list) => {
+        setScenarios(list);
+        if (!result && list.length > 0 && selectedId === 'HR-001') {
+          const first = list.find((s) => s.request_id === 'HR-001') ?? list[0];
+          if (first) applyScenario(first);
+        }
+      })
+      .catch(() => {});
+  }, [apiOnline]);
+
+  useEffect(() => {
+    if (resetKey > 0) {
+      setResult(null);
+      setError('');
+    }
+  }, [resetKey]);
+
+  const clearPresetOverrides = () => {
+    setSelectedId('');
+    setActorEmpId('');
+    setIsRoleTransfer(false);
+    setRequestedTools([]);
+    setRequestedAssetType('');
+  };
 
   const applyScenario = (s: HRScenario) => {
     setSelectedId(s.request_id);
@@ -120,58 +137,69 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
     }
   };
 
-  const preSteps = result?.execution_trace.filter((s) => s.parallel_group !== 'fan_out' && !s.step.startsWith('Fan-In')) ?? [];
+  const preSteps =
+    result?.execution_trace.filter((s) => s.parallel_group !== 'fan_out' && !s.step.startsWith('Fan-In')) ?? [];
   const fanOutSteps = result?.execution_trace.filter((s) => s.parallel_group === 'fan_out') ?? [];
   const fanInSteps = result?.execution_trace.filter((s) => s.step.startsWith('Fan-In')) ?? [];
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Left: Intake & Presets */}
-      <section className="space-y-4 lg:col-span-5">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-              <Sparkles className="h-4 w-4 text-indigo-400" />
-              Enterprise Quick-Demo Scenarios
-            </h2>
-            <span className="text-[11px] text-slate-400">{scenarios.length} total cases</span>
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+      {/* Left: Clean Intake Console */}
+      <section className="space-y-6 lg:col-span-5">
+        <div className="rounded-xl border border-neutral-200 bg-white p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-neutral-900">Quick Scenarios</h2>
+            <span className="text-xs text-neutral-400">{scenarios.length} cases</span>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {scenarios
-              .filter((s) => HERO_IDS.includes(s.request_id))
-              .map((s) => (
+          <div className="flex flex-wrap gap-2">
+            {FEATURED_SCENARIOS.map((item) => {
+              const found = scenarios.find((s) => s.request_id === item.id);
+              const active = selectedId === item.id;
+              return (
                 <button
-                  key={s.request_id}
+                  key={item.id}
                   type="button"
-                  onClick={() => applyScenario(s)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium ring-1 transition ${
-                    selectedId === s.request_id
-                      ? 'bg-indigo-600 text-white ring-indigo-400'
-                      : 'bg-slate-950/80 text-slate-300 ring-slate-700 hover:bg-slate-800'
+                  disabled={!found}
+                  onClick={() => found && applyScenario(found)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? 'border-neutral-900 bg-neutral-900 text-white'
+                      : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
                   }`}
                 >
-                  {s.request_id} · {s.workflow.replace('_', ' ')}
+                  {item.label}
                 </button>
-              ))}
+              );
+            })}
           </div>
 
-          <div className="mt-3">
-            <label htmlFor="all-scenarios" className="mb-1 block text-xs text-slate-400">
-              Or pick from all 18 HR &amp; edge-case scenarios
+          <div className="mt-5">
+            <label htmlFor="all-scenarios" className="mb-1.5 block text-xs font-medium text-neutral-600">
+              All Scenarios
             </label>
             <select
               id="all-scenarios"
               value={selectedId}
               onChange={(e) => {
-                const found = scenarios.find((s) => s.request_id === e.target.value);
+                const val = e.target.value;
+                if (!val) {
+                  clearPresetOverrides();
+                  setEmpId('');
+                  setWorkflow('');
+                  setTargetRole('');
+                  setDepartment('');
+                  setRawText('');
+                  return;
+                }
+                const found = scenarios.find((s) => s.request_id === val);
                 if (found) applyScenario(found);
               }}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:border-neutral-900 focus:outline-none"
             >
               {scenarios.map((s) => (
                 <option key={s.request_id} value={s.request_id}>
-                  {s.request_id}: {s.requester_name} ({s.workflow}) — {s.raw_request_text.slice(0, 52)}...
+                  {s.request_id} · {s.requester_name} ({s.workflow})
                 </option>
               ))}
               <option value="">Custom Free-Text Request</option>
@@ -179,62 +207,62 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
           </div>
         </div>
 
-        <form onSubmit={(e) => void handleRun(e)} className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-              <Bot className="h-4 w-4 text-indigo-400" />
-              HR &amp; Privacy Request Console
-            </h2>
+        <form onSubmit={(e) => void handleRun(e)} className="space-y-5 rounded-xl border border-neutral-200 bg-white p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-neutral-900">Request Details</h2>
             <button
               type="button"
               onClick={() => setIdentityVerified((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                 identityVerified
-                  ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'
-                  : 'bg-rose-500/15 text-rose-300 ring-rose-500/30'
+                  ? 'border-neutral-200 bg-neutral-50 text-neutral-800'
+                  : 'border-red-200 bg-red-50 text-red-800'
               }`}
             >
               {identityVerified ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-              {identityVerified ? 'Identity Verified' : 'Unverified (Fail-Closed)'}
+              {identityVerified ? 'Verified Session' : 'Unverified (Fail-Closed)'}
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="target-emp" className="mb-1 block text-xs text-slate-400">
-                Target Employee
+              <label htmlFor="target-emp" className="mb-1.5 block text-xs font-medium text-neutral-600">
+                Employee
               </label>
               <select
                 id="target-emp"
                 value={empId}
                 onChange={(e) => {
                   const next = e.target.value;
+                  clearPresetOverrides();
                   setEmpId(next);
                   const found = employees.find((emp) => emp.emp_id === next);
-                  if (found) {
-                    setTargetRole(found.role);
-                    setDepartment(found.department);
-                  }
+                  setTargetRole(found ? found.role : '');
+                  setDepartment(found ? found.department : '');
                 }}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:border-neutral-900 focus:outline-none"
               >
+                <option value="">Auto-detect from prompt</option>
                 {employees.map((emp) => (
                   <option key={emp.emp_id} value={emp.emp_id}>
-                    {emp.emp_id} · {emp.name} ({emp.role})
+                    {emp.emp_id} · {emp.name}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label htmlFor="workflow-mode" className="mb-1 block text-xs text-slate-400">
-                Workflow Override
+              <label htmlFor="workflow-mode" className="mb-1.5 block text-xs font-medium text-neutral-600">
+                Workflow
               </label>
               <select
                 id="workflow-mode"
                 value={workflow}
-                onChange={(e) => setWorkflow(e.target.value as WorkflowType | '')}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                onChange={(e) => {
+                clearPresetOverrides();
+                setWorkflow(e.target.value as WorkflowType | '');
+              }}
+                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:border-neutral-900 focus:outline-none"
               >
                 <option value="">Auto-Classify (AI)</option>
                 <option value="onboarding">Onboarding</option>
@@ -246,30 +274,30 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
           </div>
 
           <div>
-            <label htmlFor="prompt-box" className="mb-1 block text-xs text-slate-400">
-              Natural Language Prompt
+            <label htmlFor="prompt-box" className="mb-1.5 block text-xs font-medium text-neutral-600">
+              Prompt
             </label>
             <textarea
               id="prompt-box"
               rows={4}
               value={rawText}
               onChange={(e) => {
-                setSelectedId('');
+                if (selectedId) clearPresetOverrides();
                 setRawText(e.target.value);
               }}
-              placeholder="e.g. Onboard new SDE-2, offboard exiting employee, or request temporary AWS access..."
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+              placeholder="Describe the onboarding, access, offboarding, or privacy request..."
+              className="w-full rounded-lg border border-neutral-200 bg-white p-3 text-sm leading-relaxed text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none"
             />
           </div>
 
           {requestedTools.length > 0 && (
             <div>
-              <span className="mb-1 block text-xs text-slate-400">Requested Tools Scope</span>
-              <div className="flex flex-wrap gap-1">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-600">Requested Tools</span>
+              <div className="flex flex-wrap gap-1.5">
                 {requestedTools.map((t) => (
                   <span
                     key={t}
-                    className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-indigo-300"
+                    className="rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 font-mono text-[11px] text-neutral-700"
                   >
                     {t}
                   </span>
@@ -278,82 +306,80 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-1">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+          <div className="flex items-center justify-between border-t border-neutral-100 pt-4">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-neutral-600">
               <input
                 type="checkbox"
                 checked={useLlm}
                 onChange={(e) => setUseLlm(e.target.checked)}
-                className="rounded border-slate-600 bg-slate-950 text-indigo-500"
+                className="rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
               />
-              Use Groq LPU Classifier
+              Groq LPU Classifier
             </label>
 
             <button
               type="submit"
               disabled={running || !rawText.trim()}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-50"
             >
-              <Play className="h-4 w-4" />
-              {running ? 'Orchestrating...' : 'Run PrivAssist'}
+              <Play className="h-3.5 w-3.5" />
+              {running ? 'Running...' : 'Run PrivAssist'}
             </button>
           </div>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-200">
-              {error}
-            </div>
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">{error}</div>
           )}
         </form>
       </section>
 
-      {/* Right: Execution Trace & Compliance Output */}
-      <section className="space-y-4 lg:col-span-7" aria-live="polite">
+      {/* Right: Breathable Output Surface */}
+      <section className="space-y-6 lg:col-span-7" aria-live="polite">
         {!result ? (
-          <div className="flex h-full min-h-[380px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 p-8 text-center">
-            <Cpu className="mb-3 h-10 w-10 text-indigo-400/70" />
-            <h3 className="text-base font-semibold text-slate-200">Ready to Orchestrate</h3>
-            <p className="mt-1 max-w-md text-xs text-slate-400">
-              Pick an enterprise scenario on the left or enter any HR/DSAR request to watch parallel Fan-Out MCP agents,
-              RBAC/SoD guardrails, and Hybrid BM25+HNSW Policy RAG execute live.
+          <div className="flex h-full min-h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center">
+            <Cpu className="mb-3 h-8 w-8 text-neutral-400" />
+            <h3 className="text-sm font-semibold text-neutral-900">Ready to Orchestrate</h3>
+            <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-neutral-500">
+              Pick a scenario on the left or enter a custom HR/DPDP request to inspect parallel Fan-Out execution, RBAC
+              guardrails, and policy citations.
             </p>
           </div>
         ) : (
           <>
-            {/* Status Banner */}
-            <div className={`rounded-2xl border p-4 ${STATUS_STYLES[result.status]}`}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+            {/* Status Card */}
+            <div className="rounded-xl border border-neutral-200 bg-white p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    {result.status === 'BLOCKED' ? (
-                      <ShieldAlert className="h-5 w-5" />
-                    ) : result.status === 'PENDING_HITL' ? (
-                      <AlertTriangle className="h-5 w-5" />
-                    ) : (
-                      <CheckCircle2 className="h-5 w-5" />
-                    )}
-                    <span className="font-mono text-sm font-bold">{result.action}</span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${
-                        RISK_BADGE[result.guardrails.risk_level] ?? ''
-                      }`}
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${STATUS_BADGE[result.status]}`}
                     >
-                      RISK: {result.guardrails.risk_level}
+                      {result.status === 'BLOCKED' ? (
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                      ) : result.status === 'PENDING_HITL' ? (
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      )}
+                      {result.action}
+                    </span>
+                    <span className="rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+                      Risk: {result.guardrails.risk_level}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs opacity-90">{result.summary}</p>
+                  <p className="text-xs leading-relaxed text-neutral-600">{result.summary}</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-slate-950/60 px-2.5 py-1">
-                    <Clock className="h-3.5 w-3.5" />
+                <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-600">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 font-mono">
+                    <Clock className="h-3.5 w-3.5 text-neutral-400" />
                     {result.total_latency_ms} ms
                   </span>
-                  <span className="rounded-lg bg-slate-950/60 px-2.5 py-1 font-medium">
+                  <span className="rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 font-medium">
                     +{result.roi.hours_saved}h saved
                   </span>
                   {result.roi.monthly_cost_reclaimed_inr > 0 && (
-                    <span className="rounded-lg bg-emerald-950/80 px-2.5 py-1 font-semibold text-emerald-300 ring-1 ring-emerald-500/30">
+                    <span className="rounded-md border border-neutral-900 bg-neutral-900 px-2.5 py-1 font-semibold text-white">
                       ₹{result.roi.monthly_cost_reclaimed_inr.toLocaleString('en-IN')}/mo reclaimed
                     </span>
                   )}
@@ -361,34 +387,33 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
                     <button
                       type="button"
                       onClick={onGoHitl}
-                      className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 font-semibold text-slate-950 hover:bg-amber-400"
+                      className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-3 py-1 font-semibold text-white hover:bg-neutral-800"
                     >
-                      Review in HITL Queue <ArrowRight className="h-3.5 w-3.5" />
+                      Review HITL <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Parallel Fan-Out / Fan-In Graph */}
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                  <GitBranch className="h-4 w-4 text-indigo-400" />
-                  Parallel Fan-Out / Fan-In Blackboard Pipeline
+            {/* Parallel Pipeline */}
+            <div className="rounded-xl border border-neutral-200 bg-white p-6">
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  Execution Trace (Parallel Fan-Out / Fan-In)
                 </h3>
-                <span className="text-[11px] text-slate-400">Sync: {result.mcp_sync.mode}</span>
+                <span className="font-mono text-[11px] text-neutral-500">{result.mcp_sync.mode}</span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {preSteps.map((s) => (
-                  <div key={s.step} className="rounded-xl border border-slate-800 bg-slate-950/80 p-2.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-indigo-300">{s.agent}</span>
-                      <span className="font-mono text-slate-400">{s.latency_ms}ms</span>
+                  <div key={s.step} className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
+                    <div className="flex items-center justify-between text-[11px] text-neutral-500">
+                      <span className="font-medium text-neutral-700">{s.agent}</span>
+                      <span className="font-mono">{s.latency_ms}ms</span>
                     </div>
-                    <p className="mt-1 text-xs font-medium text-slate-100">{s.step}</p>
-                    <p className="mt-0.5 truncate text-[11px] text-slate-400" title={s.detail}>
+                    <p className="mt-1 text-xs font-semibold text-neutral-900">{s.step}</p>
+                    <p className="mt-0.5 truncate text-[11px] text-neutral-500" title={s.detail}>
                       {s.detail}
                     </p>
                   </div>
@@ -396,19 +421,19 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
               </div>
 
               {fanOutSteps.length > 0 && (
-                <div className="mt-2 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-2.5">
-                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
-                    Concurrent Fan-Out Branches (ThreadPoolExecutor → Blackboard)
+                <div className="mt-3 rounded-lg border border-neutral-200 bg-neutral-50 p-3.5">
+                  <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                    Concurrent Fan-Out Branches → Blackboard
                   </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     {fanOutSteps.map((s) => (
-                      <div key={s.step} className="rounded-lg border border-indigo-500/25 bg-slate-950/90 p-2.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-emerald-300">{s.agent}</span>
-                          <span className="font-mono text-slate-400">{s.latency_ms}ms</span>
+                      <div key={s.step} className="rounded-lg border border-neutral-200 bg-white p-3">
+                        <div className="flex items-center justify-between text-[11px] text-neutral-500">
+                          <span className="font-medium text-neutral-700">{s.agent}</span>
+                          <span className="font-mono">{s.latency_ms}ms</span>
                         </div>
-                        <p className="mt-1 text-xs font-medium text-slate-100">{s.step.replace('Fan-Out: ', '')}</p>
-                        <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-400">{s.detail}</p>
+                        <p className="mt-1 text-xs font-semibold text-neutral-900">{s.step.replace('Fan-Out: ', '')}</p>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-neutral-500">{s.detail}</p>
                       </div>
                     ))}
                   </div>
@@ -416,97 +441,97 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
               )}
 
               {fanInSteps.map((s) => (
-                <div key={s.step} className="mt-2 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs">
-                  <div>
-                    <span className="font-semibold text-indigo-300">{s.agent}:</span>{' '}
-                    <span className="text-slate-200">{s.step}</span>
-                  </div>
-                  <span className="font-mono text-[11px] text-slate-400">
-                    {s.detail} ({s.latency_ms}ms)
+                <div
+                  key={s.step}
+                  className="mt-3 flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-xs"
+                >
+                  <span className="font-medium text-neutral-800">
+                    {s.agent}: <span className="font-normal text-neutral-600">{s.step}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-neutral-500">
+                    {s.detail} · {s.latency_ms}ms
                   </span>
                 </div>
               ))}
             </div>
 
-            {/* Guardrails + Hybrid Policy Citations */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-                <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                  <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            {/* Guardrails & Policy Citations */}
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="rounded-xl border border-neutral-200 bg-white p-6">
+                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-neutral-500">
                   RBAC &amp; Guardrail Checks
                 </h3>
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex flex-wrap gap-1">
+                <div className="space-y-3 text-xs">
+                  <div className="flex flex-wrap gap-1.5">
                     {result.guardrails.allowed_tools.map((t) => (
-                      <span key={t} className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300">
+                      <span key={t} className="rounded-md border border-neutral-200 bg-neutral-100 px-2 py-0.5 font-mono text-[11px] text-neutral-800">
                         +{t}
                       </span>
                     ))}
                     {result.guardrails.hitl_required_tools.map((t) => (
-                      <span key={t} className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
+                      <span key={t} className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 font-mono text-[11px] text-amber-900">
                         HITL:{t}
                       </span>
                     ))}
                     {result.guardrails.forbidden_tools.map((t) => (
-                      <span key={t} className="rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[11px] text-rose-300">
+                      <span key={t} className="rounded-md border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[11px] text-red-800">
                         DENIED:{t}
                       </span>
                     ))}
                     {result.guardrails.revoked_tools.map((t) => (
-                      <span key={t} className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[11px] text-sky-300">
-                        -{t}
+                      <span key={t} className="rounded-md border border-neutral-300 bg-white px-2 py-0.5 font-mono text-[11px] text-neutral-600 line-through">
+                        {t}
                       </span>
                     ))}
                   </div>
                   {result.guardrails.reasons.length > 0 ? (
-                    <ul className="list-disc space-y-1 pl-4 text-slate-300">
+                    <ul className="list-disc space-y-1.5 pl-4 text-neutral-600">
                       {result.guardrails.reasons.map((r) => (
                         <li key={r}>{r}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-slate-400">All deterministic identity, RBAC, and SoD checks passed.</p>
+                    <p className="text-neutral-500">All deterministic identity, RBAC, and SoD checks passed.</p>
                   )}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-                <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                  <FileText className="h-4 w-4 text-indigo-400" />
-                  Hybrid RAG Policy Citations
+              <div className="rounded-xl border border-neutral-200 bg-white p-6">
+                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  Policy Citations (BM25 + HNSW)
                 </h3>
-                <div className="space-y-2">
+                <div className="space-y-3">
                   {result.policies.map((p) => (
-                    <div key={p.id} className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+                    <div key={p.id} className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-semibold text-indigo-300">{p.header}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-300">
+                        <span className="font-semibold text-neutral-900">{p.header}</span>
+                        <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-neutral-600">
                           {p.source.toUpperCase()} · {p.score}
                         </span>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-400">{p.text}</p>
+                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-neutral-600">{p.text}</p>
                     </div>
                   ))}
                 </div>
               </div>
             </div>
 
-            {/* Fan-Out Output & Redacted Payload + Blackboard */}
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            {/* Payload / Blackboard */}
+            <div className="rounded-xl border border-neutral-200 bg-white p-6">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                  {result.redacted_payload ? 'Redacted Workforce PII Output' : 'MCP Fan-Out Output & Blackboard'}
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  {result.redacted_payload ? 'Redacted Workforce PII Output' : 'MCP Output & Blackboard'}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowBlackboard((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-neutral-700 hover:text-neutral-900"
                 >
                   {showBlackboard ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                  {showBlackboard ? 'Hide Raw Blackboard' : 'Inspect Raw Blackboard'}
+                  {showBlackboard ? 'Show Output Summary' : 'Inspect Raw Blackboard'}
                 </button>
               </div>
-              <pre className="mt-2 max-h-60 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-300">
+              <pre className="mt-3 max-h-60 overflow-auto rounded-lg border border-neutral-200 bg-neutral-50 p-4 font-mono text-[11px] leading-relaxed text-neutral-800">
                 {JSON.stringify(
                   showBlackboard ? result.blackboard : result.redacted_payload ?? result.fan_out_results,
                   null,
@@ -520,4 +545,3 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
     </div>
   );
 }
-

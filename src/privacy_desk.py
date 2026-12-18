@@ -228,16 +228,29 @@ def hr_classifier_agent(raw_request: str, use_llm: bool = True) -> dict:
                 pass
 
     t = raw_request.lower()
-    if any(w in t for w in ["offboard", "resign", "termination", "exit", "revoke all", "last working"]):
+    if any(w in t for w in ["offboard", "resign", "termination", "exit", "revoke", "last working"]):
         return HRClassificationOutput(workflow="offboarding", confidence=0.98).model_dump()
     if any(w in t for w in ["onboard", "new joiner", "new hire", "starting monday"]):
         return HRClassificationOutput(workflow="onboarding", confidence=0.98).model_dump()
-    if any(w in t for w in ["erase", "delete", "dpdp", "export", "pan", "aadhaar", "salary", "ctc", "bank", "update my"]):
-        sub = "erasure" if any(w in t for w in ["erase", "delete", "wipe"]) else (
-            "correction" if any(w in t for w in ["update", "correct", "rectify"]) else "access"
+    if re.search(r"\b(erase|delete|dpdp|export|pan|aadhaar|salary|ctc|bank|update my)\b", t):
+        sub = "erasure" if re.search(r"\b(erase|delete|wipe)\b", t) else (
+            "correction" if re.search(r"\b(update|correct|rectify)\b", t) else "access"
         )
         return HRClassificationOutput(workflow="dsar_privacy", dsar_subtype=sub, confidence=0.97).model_dump()
     return HRClassificationOutput(workflow="access_request", confidence=0.95).model_dump()
+
+
+def _infer_emp_from_text(raw_text: str) -> dict[str, Any] | None:
+    m = re.search(r"\b(EMP-\d+)\b", raw_text, re.IGNORECASE)
+    if m:
+        found = lookup_employee(emp_id=m.group(1).upper())
+        if found:
+            return found
+    low = raw_text.lower()
+    for e in _read_rt("employees.json"):
+        if e["name"].lower() in low or e["email"].lower() in low:
+            return e
+    return None
 
 
 def _step(name: str, agent: str, status: str, detail: str, t0: float, parallel_group: str = "") -> dict[str, Any]:
@@ -302,9 +315,11 @@ def process_hr_request(
     blackboard["classification"] = cls
     blackboard["trace"].append(_step("Intent & Workflow Triage", "RequestClassifierAgent", "completed", f"{workflow} ({cls['confidence']:.2f})", t0))
 
-    # 2. Employee Lookup (MCP)
+    # 2. Employee Lookup (MCP) — explicit emp_id/email, or infer from prompt text
     t0 = time.perf_counter()
     emp = lookup_employee(emp_id=req.get("emp_id", ""), email=req.get("requester_email", ""))
+    if emp is None and not req.get("emp_id"):
+        emp = _infer_emp_from_text(raw_text)
     blackboard["employee"] = redact_employee_record(emp) if emp else None
     blackboard["trace"].append(_step("Directory Lookup (MCP)", "DirectoryMCPAgent", "completed" if emp else "not_found", emp["name"] if emp else "Unknown employee", t0))
 

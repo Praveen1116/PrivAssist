@@ -2,6 +2,7 @@
 
 import json
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -18,7 +19,13 @@ from src.schemas import HITLDecision
 
 ROOT_DIR = Path(__file__).resolve().parent
 
-app = FastAPI(title="PrivAssist HR & Compliance API", version="2.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    load_and_index_policy()
+    yield
+
+
+app = FastAPI(title="PrivAssist HR & Compliance API", version="2.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -48,11 +55,6 @@ class ProcessHRPayload(BaseModel):
 
 class ModePayload(BaseModel):
     mode: Literal["live", "sandbox"]
-
-
-@app.on_event("startup")
-def _warmup():
-    load_and_index_policy()
 
 
 @app.get("/api/health")
@@ -141,4 +143,16 @@ def reset_demo() -> dict[str, Any]:
 def toggle_mode(body: ModePayload) -> dict[str, Any]:
     os.environ["FORCE_LOCAL_MCP"] = "1" if body.mode == "sandbox" else "0"
     return {"mcp_mode": get_mcp_mode()}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "api:app",
+        host="127.0.0.1",
+        port=8000,
+        reload=True,
+        reload_excludes=["frontend/*", "data/*", "chroma_db/*", ".venv/*"],
+    )
 
