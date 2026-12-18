@@ -5,3 +5,5 @@ __pycache__/
 chroma_db/
 .pytest_cache/
 data/.runtime/
+frontend/node_modules/
+frontend/dist/
