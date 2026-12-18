@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from './api';
+import { CopilotView } from './components/CopilotView';
 import type { DashboardData } from './types';
 
 type TabKey = 'copilot' | 'hitl' | 'rbac' | 'roi';
@@ -141,20 +142,23 @@ export default function App() {
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-          <h1 className="text-lg font-semibold text-slate-100">
-            {navItems.find((n) => n.key === tab)?.label} — Scaffold Ready
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            React 19 + TypeScript + Vite + Tailwind v4 shell verified.
-            {dash && (
-              <span className="ml-2 text-emerald-300">
-                Loaded {dash.metrics.total_employees} employees, {dash.metrics.active_seats} active SaaS seats, and{' '}
-                {dash.it_assets.length} IT assets from FastAPI.
-              </span>
-            )}
-          </p>
-        </div>
+        {tab === 'copilot' ? (
+          <CopilotView
+            employees={dash?.employees ?? []}
+            onCompleted={refresh}
+            onGoHitl={() => setTab('hitl')}
+          />
+        ) : (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+            <h1 className="text-lg font-semibold text-slate-100">
+              {navItems.find((n) => n.key === tab)?.label} — Ready for Next Part
+            </h1>
+            <p className="mt-1 text-sm text-slate-400">
+              Loaded {dash?.metrics.total_employees ?? 0} employees, {dash?.metrics.active_seats ?? 0} active SaaS seats, and{' '}
+              {dash?.it_assets.length ?? 0} IT assets.
+            </p>
+          </div>
+        )}
       </main>
     </div>
   );
