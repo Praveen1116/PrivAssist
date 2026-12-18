@@ -235,7 +235,7 @@ def sync_sheets_ledger(event_type: str, payload: dict[str, Any]) -> dict[str, An
         try:
             body = json.dumps({"event_type": event_type, "timestamp": datetime.now().isoformat(), **payload}).encode()
             req = urllib.request.Request(webhook, data=body, headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(req, timeout=2.0) as resp:
+            with urllib.request.urlopen(req, timeout=5.0) as resp:
                 return {"mode": "LIVE_MCP_SHEETS", "synced": True, "http_status": resp.status}
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             return {"mode": "LOCAL_SANDBOX_FALLBACK", "synced": True, "fallback_reason": str(exc)}
