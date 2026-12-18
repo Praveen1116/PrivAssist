@@ -1,10 +1,12 @@
-"""PrivAssist Unified Multi-Agent HR Operations & DSAR Compliance Orchestrator."""
+"""PrivAssist Unified Multi-Agent HR Operations & DSAR Compliance Orchestrator (Parallel Fan-Out / Blackboard)."""
 
 import json
 import os
 import re
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -39,12 +41,12 @@ def get_llm_client():
     base_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
     model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
     if api_key:
-        return OpenAI(api_key=api_key, base_url=base_url), model
+        return OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=5.0), model
     return None, model
 
 
 # ---------------------------------------------------------------------------
-# 1. Legacy DSAR Classifier & Orchestrator (100% compatible with benchmark.py)
+# 1. Legacy DSAR Classifier & Parallel Blackboard Orchestrator
 # ---------------------------------------------------------------------------
 
 def request_classifier_agent(raw_request: str) -> dict:
@@ -149,10 +151,22 @@ def process_privacy_request(test_request: dict, reviewer_name: str = "Praveen Ku
 
     user_crm = located["records_found"]["crm"][0] if located["records_found"]["crm"] else {}
     intent = record["classification"]["label"]
-    branches = {s: execute_system_branch(s, located["records_found"].get(s, []), intent, user_crm) for s in located["systems_searched"]}
+
+    # Parallel Fan-Out across CRM, Billing, and Activity Logs writing to Blackboard
+    bb_lock = threading.Lock()
+    branches: dict[str, Any] = {}
+
+    def _run_sys(sys_name: str):
+        res = execute_system_branch(sys_name, located["records_found"].get(sys_name, []), intent, user_crm)
+        with bb_lock:
+            branches[sys_name] = res
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(_run_sys, located["systems_searched"]))
 
     all_exc, redacted_data, release, erase, blocked = [], {}, [], [], []
-    for s, res in branches.items():
+    for s in located["systems_searched"]:
+        res = branches[s]
         redacted_data[s] = res["redacted"]
         all_exc.extend(res["exceptions"])
         if res["action"] in ("released", "released_with_redaction"):
@@ -188,7 +202,7 @@ def process_privacy_request(test_request: dict, reviewer_name: str = "Praveen Ku
 
 
 # ---------------------------------------------------------------------------
-# 2. Unified Enterprise HR + Privacy Orchestrator
+# 2. Unified Enterprise HR + Privacy Parallel Blackboard Orchestrator
 # ---------------------------------------------------------------------------
 
 def hr_classifier_agent(raw_request: str, use_llm: bool = True) -> dict:
@@ -226,14 +240,17 @@ def hr_classifier_agent(raw_request: str, use_llm: bool = True) -> dict:
     return HRClassificationOutput(workflow="access_request", confidence=0.95).model_dump()
 
 
-def _step(name: str, agent: str, status: str, detail: str, t0: float) -> dict[str, Any]:
-    return {
+def _step(name: str, agent: str, status: str, detail: str, t0: float, parallel_group: str = "") -> dict[str, Any]:
+    item = {
         "step": name,
         "agent": agent,
         "status": status,
         "detail": detail,
         "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
     }
+    if parallel_group:
+        item["parallel_group"] = parallel_group
+    return item
 
 
 def _queue_hitl(request_id: str, emp: dict, workflow: str, tools: list[str], reason: str) -> None:
@@ -257,33 +274,47 @@ def _queue_hitl(request_id: str, emp: dict, workflow: str, tools: list[str], rea
 def process_hr_request(
     req: dict[str, Any], reviewer_name: str = "HR & Security Ops", use_llm: bool = True
 ) -> dict[str, Any]:
-    """Executes the full Fan-Out / Fan-In HR Operations & Workforce Privacy pipeline."""
+    """Executes Parallel Fan-Out / Fan-In over a thread-safe Blackboard state."""
     t_start = time.perf_counter()
-    trace: list[dict[str, Any]] = []
     req_id = req.get("request_id") or f"HR-{int(time.time()) % 10000:04d}"
     raw_text = req.get("raw_request_text", "")
+    bb_lock = threading.Lock()
+
+    blackboard: dict[str, Any] = {
+        "request_id": req_id,
+        "workflow": "",
+        "classification": {},
+        "employee": None,
+        "guardrails": {},
+        "policies": [],
+        "branches": {},
+        "redacted_payload": None,
+        "roi": {"hours_saved": 0.0, "monthly_cost_reclaimed_inr": 0, "annual_cost_reclaimed_inr": 0},
+        "trace": [],
+    }
 
     # 1. Classification
     t0 = time.perf_counter()
     cls = hr_classifier_agent(raw_text, use_llm=use_llm)
     workflow = req.get("workflow") or cls["workflow"]
     dsar_subtype = req.get("dsar_subtype") or cls.get("dsar_subtype", "access")
-    trace.append(_step("Intent & Workflow Triage", "RequestClassifierAgent", "completed", f"{workflow} ({cls['confidence']:.2f})", t0))
+    blackboard["workflow"] = workflow
+    blackboard["classification"] = cls
+    blackboard["trace"].append(_step("Intent & Workflow Triage", "RequestClassifierAgent", "completed", f"{workflow} ({cls['confidence']:.2f})", t0))
 
     # 2. Employee Lookup (MCP)
     t0 = time.perf_counter()
     emp = lookup_employee(emp_id=req.get("emp_id", ""), email=req.get("requester_email", ""))
-    trace.append(_step("Directory Lookup (MCP)", "DirectoryMCPAgent", "completed" if emp else "not_found", emp["name"] if emp else "Unknown employee", t0))
+    blackboard["employee"] = redact_employee_record(emp) if emp else None
+    blackboard["trace"].append(_step("Directory Lookup (MCP)", "DirectoryMCPAgent", "completed" if emp else "not_found", emp["name"] if emp else "Unknown employee", t0))
 
     # 3. Guardrail & RBAC/SoD Gate
     t0 = time.perf_counter()
-    norm_req = {**req, "workflow": workflow}
-    guard = evaluate_hr_guardrails(norm_req, emp, today_str="2026-12-18")
-    gate_status = "passed" if guard["passed"] else "blocked"
-    trace.append(_step("Guardrail & RBAC/SoD Gate", "GuardrailSecurityGate", gate_status, f"Risk: {guard['risk_level']}", t0))
+    guard = evaluate_hr_guardrails({**req, "workflow": workflow}, emp, today_str="2026-12-18")
+    blackboard["guardrails"] = guard
+    blackboard["trace"].append(_step("Guardrail & RBAC/SoD Gate", "GuardrailSecurityGate", "passed" if guard["passed"] else "blocked", f"Risk: {guard['risk_level']}", t0))
 
-    # 4. Hybrid RAG Policy Grounding
-    t0 = time.perf_counter()
+    # Select Policy RAG query
     rag_query = {
         "onboarding": "onboarding least privilege contractor waitlist NDA HITL",
         "access_request": "RBAC segregation of duties SoD JIT role transfer revocation",
@@ -299,11 +330,13 @@ def process_hr_request(
     elif not req.get("identity_verified", False):
         rag_query = "unverified identity verification Section 4.2"
 
-    policies = search_policy(rag_query, n_results=2)
-    trace.append(_step("Hybrid Policy RAG (BM25+HNSW)", "PolicyRetrievalAgent", "completed", ", ".join(p["header"] for p in policies), t0))
-
-    # Fail-Closed Halt Path
+    # Fail-Closed Halt Path (still cites exact Hybrid RAG clause)
     if not guard["passed"]:
+        t0 = time.perf_counter()
+        policies = search_policy(rag_query, n_results=2)
+        blackboard["policies"] = policies
+        blackboard["trace"].append(_step("Hybrid Policy RAG (BM25+HNSW)", "PolicyRetrievalAgent", "completed", ", ".join(p["header"] for p in policies), t0))
+
         if guard["prompt_injection_detected"]:
             action = "BLOCKED_PROMPT_INJECTION"
         elif not req.get("identity_verified", False):
@@ -321,47 +354,122 @@ def process_hr_request(
 
         sync_res = sync_sheets_ledger("SECURITY_BLOCK", {"request_id": req_id, "action": action, "emp_id": req.get("emp_id", "")})
         audit_entry = write_audit_log({
-            "request_id": req_id,
-            "workflow": workflow,
-            "emp_id": req.get("emp_id", ""),
-            "action": action,
-            "risk_level": guard["risk_level"],
-            "reasons": guard["reasons"],
-            "policy_clauses": [p["header"] for p in policies],
-            "mcp_mode": sync_res["mode"],
+            "request_id": req_id, "workflow": workflow, "emp_id": req.get("emp_id", ""),
+            "action": action, "risk_level": guard["risk_level"], "reasons": guard["reasons"],
+            "policy_clauses": [p["header"] for p in policies], "mcp_mode": sync_res["mode"],
         })
+        blackboard["roi"]["hours_saved"] = 0.5
         return {
-            "request_id": req_id,
-            "workflow": workflow,
-            "status": "BLOCKED",
-            "action": action,
-            "employee": redact_employee_record(emp) if emp else None,
-            "guardrails": guard,
-            "policies": policies,
-            "fan_out_results": {},
-            "redacted_payload": None,
-            "roi": {"hours_saved": 0.5, "monthly_cost_reclaimed_inr": 0, "annual_cost_reclaimed_inr": 0},
-            "mcp_sync": sync_res,
-            "execution_trace": trace,
+            "request_id": req_id, "workflow": workflow, "status": "BLOCKED", "action": action,
+            "employee": blackboard["employee"], "guardrails": guard, "policies": policies,
+            "fan_out_results": {}, "redacted_payload": None, "roi": blackboard["roi"],
+            "mcp_sync": sync_res, "execution_trace": blackboard["trace"], "blackboard": blackboard,
             "audit_id": audit_entry["timestamp"],
             "total_latency_ms": round((time.perf_counter() - t_start) * 1000, 2),
             "summary": "; ".join(guard["reasons"]),
         }
 
-    # 5. Fan-Out Execution by Workflow
-    fan_out: dict[str, Any] = {}
-    redacted_payload = None
-    roi = {"hours_saved": 0.0, "monthly_cost_reclaimed_inr": 0, "annual_cost_reclaimed_inr": 0}
+    # 4. TRUE PARALLEL FAN-OUT writing into thread-safe Blackboard
+    def branch_policy():
+        tb = time.perf_counter()
+        hits = search_policy(rag_query, n_results=2)
+        with bb_lock:
+            blackboard["policies"] = hits
+            blackboard["branches"]["policy_rag"] = {"clauses": [h["header"] for h in hits]}
+            blackboard["trace"].append(_step("Fan-Out: Hybrid Policy RAG", "PolicyRetrievalAgent", "completed", ", ".join(h["header"] for h in hits), tb, "fan_out"))
+
+    def branch_primary():
+        tb = time.perf_counter()
+        if workflow == "onboarding":
+            prov = provision_rbac_tools(emp["emp_id"], guard["allowed_tools"], new_role=req.get("target_role", ""))
+            with bb_lock:
+                blackboard["branches"]["rbac_provisioning"] = prov
+                blackboard["roi"]["hours_saved"] = 3.5
+                blackboard["trace"].append(_step("Fan-Out: RBAC Provisioning MCP", "ProvisioningAgent", "completed", f"{len(prov['provisioned'])} tools", tb, "fan_out"))
+        elif workflow == "access_request":
+            prov = provision_rbac_tools(
+                emp["emp_id"], guard["allowed_tools"], revoke_tools=guard["revoked_tools"],
+                new_role=req.get("target_role", "") if req.get("is_role_transfer") else "",
+                new_department=req.get("department", "") if req.get("is_role_transfer") else "",
+            )
+            with bb_lock:
+                blackboard["branches"]["rbac_diff"] = prov
+                blackboard["roi"]["monthly_cost_reclaimed_inr"] = prov["reclaimed_monthly_cost_inr"]
+                blackboard["roi"]["annual_cost_reclaimed_inr"] = prov["reclaimed_monthly_cost_inr"] * 12
+                blackboard["roi"]["hours_saved"] = 1.5
+                blackboard["trace"].append(_step("Fan-Out: RBAC Entitlement Diff", "AccessControlAgent", "completed", f"+{len(prov['provisioned'])} / -{len(prov['revoked'])} tools", tb, "fan_out"))
+        elif workflow == "offboarding":
+            rev = revoke_saas_seats(emp["emp_id"])
+            holds = ["Payroll/PF/Tax retained 8 years (Section 14.2)"]
+            if emp.get("status") == "suspended":
+                holds.append("Security audit logs retained 2 years (Section 7.2)")
+            with bb_lock:
+                blackboard["branches"]["saas_reclamation"] = rev
+                blackboard["branches"]["statutory_holds"] = holds
+                blackboard["roi"] = {
+                    "hours_saved": 4.0,
+                    "monthly_cost_reclaimed_inr": rev["monthly_cost_reclaimed_inr"],
+                    "annual_cost_reclaimed_inr": rev["annual_cost_reclaimed_inr"],
+                }
+                blackboard["trace"].append(_step("Fan-Out: Revoke SaaS Seats MCP", "OffboardingAgent", "completed", f"{rev['seats_revoked_count']} seats, INR {rev['monthly_cost_reclaimed_inr']}/mo saved", tb, "fan_out"))
+        else:  # dsar_privacy
+            if dsar_subtype == "access":
+                payload = redact_employee_record(emp, mask_restricted=True)
+                dsar_info = {"mode": "access_redacted", "masked_fields": ["pan", "aadhaar_last4", "bank_account", "ctc_inr", "third_party_referee"]}
+                dsar_action = "WORKFORCE_DSAR_RELEASED_REDACTED"
+            elif dsar_subtype == "erasure":
+                payload = None
+                dsar_info = {"erased": ["Personal preferences", "Candidate notes"], "retained_under_hold": ["Payroll, Form 16/TDS, PF & Gratuity ledgers (8 yrs - Sec 14.2)"]}
+                dsar_action = "PARTIAL_ERASURE_STATUTORY_HOLD"
+            else:
+                employees = _read_rt("employees.json")
+                phone_m = re.search(r"(?:\+91[-\s]?)?[6-9]\d{9}", raw_text)
+                email_m = re.search(r"\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\b", raw_text)
+                updated_fields, payload = [], None
+                for e in employees:
+                    if e["emp_id"] == emp["emp_id"]:
+                        if phone_m:
+                            e["phone"] = phone_m.group(0)
+                            updated_fields.append("phone")
+                        if email_m:
+                            e["personal_email"] = email_m.group(0)
+                            updated_fields.append("personal_email")
+                        payload = redact_employee_record(e, mask_restricted=True)
+                _write_rt("employees.json", employees)
+                dsar_info = {"updated_fields": updated_fields}
+                dsar_action = "WORKFORCE_CORRECTION_APPLIED"
+            with bb_lock:
+                blackboard["redacted_payload"] = payload
+                blackboard["branches"]["workforce_dsar"] = {**dsar_info, "action": dsar_action}
+                blackboard["roi"]["hours_saved"] = 2.0
+                blackboard["trace"].append(_step("Fan-Out: Workforce Privacy & PII", "PrivacyRedactionAgent", "completed", dsar_action, tb, "fan_out"))
+
+    def branch_assets():
+        tb = time.perf_counter()
+        if workflow == "onboarding":
+            res = allocate_or_recover_asset(emp["emp_id"], "allocate", req.get("requested_asset_type", ""))
+            with bb_lock:
+                blackboard["branches"]["it_asset"] = res
+                blackboard["trace"].append(_step("Fan-Out: IT Asset Allocation MCP", "ITAssetAgent", "completed", res["status"], tb, "fan_out"))
+        elif workflow == "offboarding":
+            res = allocate_or_recover_asset(emp["emp_id"], "recover")
+            with bb_lock:
+                blackboard["branches"]["asset_recovery"] = res
+                blackboard["trace"].append(_step("Fan-Out: IT Asset Recovery MCP", "ITAssetAgent", "completed", f"{len(res['assets'])} assets flagged", tb, "fan_out"))
+
+    tasks = [branch_policy, branch_primary]
+    if workflow in ("onboarding", "offboarding"):
+        tasks.append(branch_assets)
+
+    with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+        futures = [pool.submit(fn) for fn in tasks]
+        for fut in futures:
+            fut.result()
+
+    # 5. FAN-IN Synthesis (ComplianceManager reads Blackboard)
     status = "COMPLETED"
-
     if workflow == "onboarding":
-        t0 = time.perf_counter()
-        prov = provision_rbac_tools(emp["emp_id"], guard["allowed_tools"], new_role=req.get("target_role", ""))
-        asset = allocate_or_recover_asset(emp["emp_id"], "allocate", req.get("requested_asset_type", ""))
-        fan_out["rbac_provisioning"] = prov
-        fan_out["it_asset"] = asset
-        trace.append(_step("Fan-Out: RBAC & Asset MCP", "ProvisioningAgent", "completed", f"{len(prov['provisioned'])} tools, asset={asset['status']}", t0))
-
+        asset = blackboard["branches"]["it_asset"]
         if guard["hitl_required_tools"]:
             _queue_hitl(req_id, emp, workflow, guard["hitl_required_tools"], "Elevated access requires Manager & Security sign-off (Sec 11.3)")
             status, action = "PENDING_HITL", "ONBOARDING_PENDING_HITL"
@@ -369,112 +477,35 @@ def process_hr_request(
             action = "PARTIAL_ONBOARDING_GUARDED"
         else:
             action = "ONBOARDED_WAITLISTED_ASSET" if asset["status"] == "WAITLISTED_PROCUREMENT" else "ONBOARDED_COMPLETED"
-        roi["hours_saved"] = 3.5
-
     elif workflow == "access_request":
-        t0 = time.perf_counter()
-        prov = provision_rbac_tools(
-            emp["emp_id"],
-            guard["allowed_tools"],
-            revoke_tools=guard["revoked_tools"],
-            new_role=req.get("target_role", "") if req.get("is_role_transfer") else "",
-            new_department=req.get("department", "") if req.get("is_role_transfer") else "",
-        )
-        fan_out["rbac_diff"] = prov
-        roi["monthly_cost_reclaimed_inr"] = prov["reclaimed_monthly_cost_inr"]
-        roi["annual_cost_reclaimed_inr"] = prov["reclaimed_monthly_cost_inr"] * 12
-        roi["hours_saved"] = 1.5
-        trace.append(_step("Fan-Out: RBAC Entitlement Diff", "AccessControlAgent", "completed", f"+{len(prov['provisioned'])} / -{len(prov['revoked'])} tools", t0))
-
         if guard["hitl_required_tools"]:
             _queue_hitl(req_id, emp, workflow, guard["hitl_required_tools"], "JIT elevated role requires HITL approval (Sec 12.2)")
             status, action = "PENDING_HITL", "ACCESS_PENDING_HITL"
         else:
             action = "ROLE_TRANSFER_DIFF_APPLIED" if guard["revoked_tools"] else "ACCESS_GRANTED"
-
     elif workflow == "offboarding":
-        t0 = time.perf_counter()
-        rev = revoke_saas_seats(emp["emp_id"])
-        rec = allocate_or_recover_asset(emp["emp_id"], "recover")
-        fan_out["saas_reclamation"] = rev
-        fan_out["asset_recovery"] = rec
-        fan_out["statutory_holds"] = ["Payroll/PF/Tax retained 8 years (Section 14.2)"]
-        if emp.get("status") == "suspended":
-            fan_out["statutory_holds"].append("Security audit logs retained 2 years (Section 7.2)")
-            action = "OFFBOARDING_SUSPENDED_HOLD"
-        else:
-            action = "OFFBOARDED_RECLAIMED"
-        roi = {
-            "hours_saved": 4.0,
-            "monthly_cost_reclaimed_inr": rev["monthly_cost_reclaimed_inr"],
-            "annual_cost_reclaimed_inr": rev["annual_cost_reclaimed_inr"],
-        }
-        trace.append(_step("Fan-Out: Revoke Seats & Assets", "OffboardingAgent", "completed", f"{rev['seats_revoked_count']} seats, INR {rev['monthly_cost_reclaimed_inr']}/mo saved", t0))
+        action = "OFFBOARDING_SUSPENDED_HOLD" if emp.get("status") == "suspended" else "OFFBOARDED_RECLAIMED"
+    else:
+        action = blackboard["branches"]["workforce_dsar"]["action"]
 
-    else:  # dsar_privacy
-        t0 = time.perf_counter()
-        if dsar_subtype == "access":
-            redacted_payload = redact_employee_record(emp, mask_restricted=True)
-            fan_out["workforce_dsar"] = {"mode": "access_redacted", "masked_fields": ["pan", "aadhaar_last4", "bank_account", "ctc_inr", "third_party_referee"]}
-            action = "WORKFORCE_DSAR_RELEASED_REDACTED"
-        elif dsar_subtype == "erasure":
-            fan_out["workforce_dsar"] = {
-                "erased": ["Personal preferences", "Candidate notes"],
-                "retained_under_hold": ["Payroll, Form 16/TDS, PF & Gratuity ledgers (8 yrs - Sec 14.2)"],
-            }
-            action = "PARTIAL_ERASURE_STATUTORY_HOLD"
-        else:
-            # Correction: update phone / personal email safely
-            employees = _read_rt("employees.json")
-            phone_m = re.search(r"(?:\+91[-\s]?)?[6-9]\d{9}", raw_text)
-            email_m = re.search(r"\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\b", raw_text)
-            updated_fields = []
-            for e in employees:
-                if e["emp_id"] == emp["emp_id"]:
-                    if phone_m:
-                        e["phone"] = phone_m.group(0)
-                        updated_fields.append("phone")
-                    if email_m:
-                        e["personal_email"] = email_m.group(0)
-                        updated_fields.append("personal_email")
-                    redacted_payload = redact_employee_record(e, mask_restricted=True)
-            _write_rt("employees.json", employees)
-            fan_out["workforce_dsar"] = {"updated_fields": updated_fields}
-            action = "WORKFORCE_CORRECTION_APPLIED"
-        roi["hours_saved"] = 2.0
-        trace.append(_step("Fan-Out: Workforce Privacy & PII", "PrivacyRedactionAgent", "completed", action, t0))
-
-    # 6. Fan-In Sync & Audit
     t0 = time.perf_counter()
-    sync_res = sync_sheets_ledger(action, {"request_id": req_id, "emp_id": emp["emp_id"], "roi": roi})
+    sync_res = sync_sheets_ledger(action, {"request_id": req_id, "emp_id": emp["emp_id"], "roi": blackboard["roi"]})
     audit_entry = write_audit_log({
-        "request_id": req_id,
-        "workflow": workflow,
-        "emp_id": emp["emp_id"],
-        "action": action,
-        "risk_level": guard["risk_level"],
-        "policy_clauses": [p["header"] for p in policies],
-        "roi": roi,
-        "mcp_mode": sync_res["mode"],
+        "request_id": req_id, "workflow": workflow, "emp_id": emp["emp_id"],
+        "action": action, "risk_level": guard["risk_level"],
+        "policy_clauses": [p["header"] for p in blackboard["policies"]],
+        "roi": blackboard["roi"], "mcp_mode": sync_res["mode"],
     })
-    trace.append(_step("Fan-In: Sheets Sync & Audit Log", "ComplianceManager", "completed", sync_res["mode"], t0))
+    blackboard["trace"].append(_step("Fan-In: Sheets Sync & Audit Log", "ComplianceManager", "completed", sync_res["mode"], t0))
 
     return {
-        "request_id": req_id,
-        "workflow": workflow,
-        "status": status,
-        "action": action,
-        "employee": redact_employee_record(emp, mask_restricted=True),
-        "guardrails": guard,
-        "policies": policies,
-        "fan_out_results": fan_out,
-        "redacted_payload": redacted_payload,
-        "roi": roi,
-        "mcp_sync": sync_res,
-        "execution_trace": trace,
-        "audit_id": audit_entry["timestamp"],
+        "request_id": req_id, "workflow": workflow, "status": status, "action": action,
+        "employee": blackboard["employee"], "guardrails": guard, "policies": blackboard["policies"],
+        "fan_out_results": blackboard["branches"], "redacted_payload": blackboard["redacted_payload"],
+        "roi": blackboard["roi"], "mcp_sync": sync_res, "execution_trace": blackboard["trace"],
+        "blackboard": blackboard, "audit_id": audit_entry["timestamp"],
         "total_latency_ms": round((time.perf_counter() - t_start) * 1000, 2),
-        "summary": redact_text(f"{action} for {emp['name']} ({emp['emp_id']}) under {', '.join(p['header'] for p in policies[:1])}"),
+        "summary": redact_text(f"{action} for {emp['name']} ({emp['emp_id']}) under {', '.join(p['header'] for p in blackboard['policies'][:1])}"),
     }
 
 
@@ -495,18 +526,10 @@ def resolve_hitl_decision(request_id: str, decision: str, reviewer: str = "Secur
     item["note"] = note
     _write_rt("hitl_queue.json", queue)
 
-    prov = None
-    if decision == "approve" and item.get("pending_tools"):
-        prov = provision_rbac_tools(item["emp_id"], item["pending_tools"])
-
+    prov = provision_rbac_tools(item["emp_id"], item["pending_tools"]) if decision == "approve" and item.get("pending_tools") else None
     sync_res = sync_sheets_ledger(f"HITL_{item['status']}", {"request_id": request_id, "emp_id": item["emp_id"], "tools": item["pending_tools"]})
     write_audit_log({
-        "request_id": request_id,
-        "workflow": item["workflow"],
-        "emp_id": item["emp_id"],
-        "action": f"HITL_{item['status']}",
-        "reviewer": reviewer,
-        "tools": item["pending_tools"],
-        "mcp_mode": sync_res["mode"],
+        "request_id": request_id, "workflow": item["workflow"], "emp_id": item["emp_id"],
+        "action": f"HITL_{item['status']}", "reviewer": reviewer, "tools": item["pending_tools"], "mcp_mode": sync_res["mode"],
     })
     return {"status": item["status"], "ticket": item, "provisioned": prov, "mcp_sync": sync_res}

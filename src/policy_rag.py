@@ -1,5 +1,6 @@
 import math
 import re
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -13,6 +14,7 @@ DEFAULT_PDF = str(ROOT_DIR / "data" / "Privacy.pdf")
 DEFAULT_HR_MD = str(ROOT_DIR / "data" / "hr_policy_handbook.md")
 
 _CORPUS_CACHE: list[dict] = []
+_RAG_LOCK = threading.Lock()
 
 
 def _tokenize(text: str) -> list[str]:
@@ -94,21 +96,22 @@ def _bm25_rank(query: str, docs: list[dict], k1: float = 1.5, b: float = 0.75) -
 def load_and_index_policy(pdf_path: str = DEFAULT_PDF, hr_path: str = DEFAULT_HR_MD) -> chromadb.Collection:
     """Indexes Privacy.pdf and HR Handbook into ChromaDB (HNSW) and refreshes BM25 cache."""
     global _CORPUS_CACHE
-    if not _CORPUS_CACHE:
-        _CORPUS_CACHE = _load_corpus(pdf_path, hr_path)
+    with _RAG_LOCK:
+        if not _CORPUS_CACHE:
+            _CORPUS_CACHE = _load_corpus(pdf_path, hr_path)
 
-    client = chromadb.PersistentClient(path=CHROMA_PATH)
-    collection = client.get_or_create_collection(
-        name=COLLECTION_NAME, metadata={"hnsw:space": "cosine"}
-    )
-
-    if collection.count() != len(_CORPUS_CACHE) and _CORPUS_CACHE:
-        collection.upsert(
-            documents=[c["text"] for c in _CORPUS_CACHE],
-            ids=[c["id"] for c in _CORPUS_CACHE],
-            metadatas=[{"header": c["header"], "section": c["section"], "source": c["source"]} for c in _CORPUS_CACHE],
+        client = chromadb.PersistentClient(path=CHROMA_PATH)
+        collection = client.get_or_create_collection(
+            name=COLLECTION_NAME, metadata={"hnsw:space": "cosine"}
         )
-    return collection
+
+        if collection.count() != len(_CORPUS_CACHE) and _CORPUS_CACHE:
+            collection.upsert(
+                documents=[c["text"] for c in _CORPUS_CACHE],
+                ids=[c["id"] for c in _CORPUS_CACHE],
+                metadatas=[{"header": c["header"], "section": c["section"], "source": c["source"]} for c in _CORPUS_CACHE],
+            )
+        return collection
 
 
 def search_policy(query: str, n_results: int = 2) -> list[dict]:
