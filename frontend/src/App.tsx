@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { CopilotView } from './components/CopilotView';
+import { HitlQueueView } from './components/HitlQueueView';
 import type { DashboardData } from './types';
 
 type TabKey = 'copilot' | 'hitl' | 'rbac' | 'roi';
@@ -147,6 +148,12 @@ export default function App() {
             employees={dash?.employees ?? []}
             onCompleted={refresh}
             onGoHitl={() => setTab('hitl')}
+          />
+        ) : tab === 'hitl' ? (
+          <HitlQueueView
+            tickets={dash?.hitl_queue ?? []}
+            onUpdated={refresh}
+            onGoCopilot={() => setTab('copilot')}
           />
         ) : (
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
