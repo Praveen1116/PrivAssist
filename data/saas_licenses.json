@@ -35,6 +35,21 @@
   {"seat_id": "SEAT-029", "emp_id": "EMP-107", "tool_id": "github_enterprise", "tool_name": "GitHub Enterprise", "monthly_cost_inr": 1750, "status": "active"},
   {"seat_id": "SEAT-030", "emp_id": "EMP-107", "tool_id": "jira", "tool_name": "Atlassian Jira", "monthly_cost_inr": 700, "status": "active"},
   {"seat_id": "SEAT-031", "emp_id": "EMP-107", "tool_id": "aws_staging", "tool_name": "AWS Staging IAM", "monthly_cost_inr": 1500, "status": "active"},
-  {"seat_id": "SEAT-032", "emp_id": "EMP-107", "tool_id": "aws_prod_ro", "tool_name": "AWS Production (Read-Only JIT)", "monthly_cost_inr": 2200, "status": "active"}
+  {"seat_id": "SEAT-032", "emp_id": "EMP-107", "tool_id": "aws_prod_ro", "tool_name": "AWS Production (Read-Only JIT)", "monthly_cost_inr": 2200, "status": "active"},
+
+  {"seat_id": "SEAT-033", "emp_id": "EMP-109", "tool_id": "google_workspace", "tool_name": "Google Workspace", "monthly_cost_inr": 675, "status": "active"},
+  {"seat_id": "SEAT-034", "emp_id": "EMP-109", "tool_id": "slack", "tool_name": "Slack Business+", "monthly_cost_inr": 1050, "status": "active"},
+  {"seat_id": "SEAT-035", "emp_id": "EMP-109", "tool_id": "github_read", "tool_name": "GitHub Read-Only", "monthly_cost_inr": 900, "status": "active"},
+
+  {"seat_id": "SEAT-036", "emp_id": "EMP-110", "tool_id": "google_workspace", "tool_name": "Google Workspace", "monthly_cost_inr": 675, "status": "active"},
+  {"seat_id": "SEAT-037", "emp_id": "EMP-110", "tool_id": "slack", "tool_name": "Slack Business+", "monthly_cost_inr": 1050, "status": "active"},
+  {"seat_id": "SEAT-038", "emp_id": "EMP-110", "tool_id": "github_enterprise", "tool_name": "GitHub Enterprise", "monthly_cost_inr": 1750, "status": "active"},
+  {"seat_id": "SEAT-039", "emp_id": "EMP-110", "tool_id": "jira", "tool_name": "Atlassian Jira", "monthly_cost_inr": 700, "status": "active"},
+
+  {"seat_id": "SEAT-040", "emp_id": "EMP-111", "tool_id": "google_workspace", "tool_name": "Google Workspace", "monthly_cost_inr": 675, "status": "active"},
+  {"seat_id": "SEAT-041", "emp_id": "EMP-111", "tool_id": "slack", "tool_name": "Slack Business+", "monthly_cost_inr": 1050, "status": "active"},
+  {"seat_id": "SEAT-042", "emp_id": "EMP-111", "tool_id": "github_enterprise", "tool_name": "GitHub Enterprise", "monthly_cost_inr": 1750, "status": "active"},
+  {"seat_id": "SEAT-043", "emp_id": "EMP-111", "tool_id": "jira", "tool_name": "Atlassian Jira", "monthly_cost_inr": 700, "status": "active"},
+  {"seat_id": "SEAT-044", "emp_id": "EMP-111", "tool_id": "aws_staging", "tool_name": "AWS Staging IAM", "monthly_cost_inr": 1500, "status": "active"}
 ]
 

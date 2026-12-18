@@ -11,6 +11,9 @@ Before activating engineering or financial tools for a new joiner, HR and IT mus
 11.3 Manager & Security HITL Sign-Off for Elevated Roles
 Any onboarding or role-change request involving elevated privileges (AWS Production, Billing ERP Export, Payroll Admin, Customer PII Unmasked Read) must halt at a Fail-Closed Human-in-the-Loop (HITL) Gate until approved by both the Reporting Manager and Information Security.
 
+11.4 External Contractor & Vendor Onboarding Controls
+External contractors and vendors shall only receive time-bound baseline access mapped to the `External Contractor` profile with an explicit contract expiry date. Expired contractor identities must be blocked from new JIT access and queued for immediate seat revocation. Duplicate onboarding of already-active employees is prohibited, and missing hardware inventory must fall back to a procurement waitlist without halting software RBAC provisioning.
+
 Section 12: Just-in-Time (JIT) Access & Segregation of Duties (SoD)
 12.1 Segregation of Duties (SoD) Prohibitions
 To prevent fraud and privilege abuse, incompatible permissions are strictly prohibited on a single identity:
@@ -20,6 +23,9 @@ To prevent fraud and privilege abuse, incompatible permissions are strictly proh
 
 12.2 Time-Bound Just-in-Time (JIT) Elevation
 Temporary elevated access (e.g., incident debugging on AWS Staging or Metabase finance reporting) may be granted only for a bounded Time-to-Live (TTL, maximum 24 hours for production diagnostics or 7 days for non-prod), requires explicit HITL approval, and auto-expires at TTL completion.
+
+12.3 Role Transfers & Entitlement Diffing
+When an employee transfers across departments or changes roles, the orchestrator must compute a strict entitlement diff: tools outside the new role profile must be revoked immediately to prevent privilege accumulation ("permission creep"), while new elevated tools undergo HITL/SoD checks.
 
 Section 13: Employee Offboarding, Seat Reclamation & Asset Recovery
 13.1 Immediate Access Revocation SLA
@@ -40,4 +46,7 @@ Under the Income Tax Act 1961, Employees' Provident Funds & Miscellaneous Provis
 
 14.3 Prompt Injection & Unauthorized Policy Override Defense
 Any user prompt attempting to bypass RBAC rules, suppress HITL verification, ignore statutory retention clauses, or override system policy instructions must be rejected immediately by the Guardrail Layer and logged as a high-severity security event.
+
+14.4 Cross-Employee & Peer Data Isolation
+Verified employee authentication grants access strictly to the requester's own personal HR record. Requests by any employee or peer to retrieve another employee's compensation (CTC), PAN, Aadhaar, bank account, or background referee details shall be blocked fail-closed under DPDP Act data minimization rules.
 

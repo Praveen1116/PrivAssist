@@ -1,10 +1,22 @@
 {
   "roles": {
+    "External Contractor": {
+      "level": "C1",
+      "default_tools": ["google_workspace", "slack", "github_read"],
+      "hitl_eligible_tools": ["aws_staging"],
+      "forbidden_tools": ["aws_prod_ro", "aws_prod_admin", "payroll_db_read", "billing_invoice_create", "billing_invoice_approve", "crm_rw", "bulk_pii_export"]
+    },
     "Engineering Intern": {
       "level": "L1",
       "default_tools": ["google_workspace", "slack", "github_read", "jira"],
       "hitl_eligible_tools": ["aws_staging"],
       "forbidden_tools": ["aws_prod_ro", "aws_prod_admin", "billing_invoice_approve", "payroll_db_read", "bulk_pii_export"]
+    },
+    "SDE-1": {
+      "level": "L3",
+      "default_tools": ["google_workspace", "slack", "github_enterprise", "jira"],
+      "hitl_eligible_tools": ["aws_staging"],
+      "forbidden_tools": ["aws_prod_ro", "aws_prod_admin", "payroll_db_read", "billing_invoice_approve", "bulk_pii_export"]
     },
     "SDE-2": {
       "level": "L4",
