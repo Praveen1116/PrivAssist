@@ -1,0 +1,85 @@
+{
+  "roles": {
+    "Engineering Intern": {
+      "level": "L1",
+      "default_tools": ["google_workspace", "slack", "github_read", "jira"],
+      "hitl_eligible_tools": ["aws_staging"],
+      "forbidden_tools": ["aws_prod_ro", "aws_prod_admin", "billing_invoice_approve", "payroll_db_read", "bulk_pii_export"]
+    },
+    "SDE-2": {
+      "level": "L4",
+      "default_tools": ["google_workspace", "slack", "github_enterprise", "jira", "aws_staging"],
+      "hitl_eligible_tools": ["aws_prod_ro", "metabase_ro"],
+      "forbidden_tools": ["aws_prod_admin", "payroll_db_read", "billing_invoice_approve", "bulk_pii_export"]
+    },
+    "Senior SDE": {
+      "level": "L5",
+      "default_tools": ["google_workspace", "slack", "github_enterprise", "jira", "aws_staging"],
+      "hitl_eligible_tools": ["aws_prod_ro", "aws_prod_admin", "metabase_ro"],
+      "forbidden_tools": ["payroll_db_read", "billing_invoice_approve", "bulk_pii_export"]
+    },
+    "Engineering Manager": {
+      "level": "L6",
+      "default_tools": ["google_workspace", "slack", "github_enterprise", "jira", "aws_staging", "aws_prod_ro"],
+      "hitl_eligible_tools": ["aws_prod_admin", "metabase_ro"],
+      "forbidden_tools": ["billing_invoice_approve", "payroll_db_read"]
+    },
+    "Data Engineer": {
+      "level": "L4",
+      "default_tools": ["google_workspace", "slack", "github_enterprise", "jira", "aws_staging", "metabase_ro"],
+      "hitl_eligible_tools": ["aws_prod_ro"],
+      "forbidden_tools": ["aws_prod_admin", "payroll_db_read", "billing_invoice_approve", "bulk_pii_export"]
+    },
+    "Marketing Analyst": {
+      "level": "L3",
+      "default_tools": ["google_workspace", "slack", "figma", "metabase_ro", "crm_ro"],
+      "hitl_eligible_tools": ["crm_rw"],
+      "forbidden_tools": ["aws_staging", "aws_prod_ro", "aws_prod_admin", "billing_invoice_create", "billing_invoice_approve", "payroll_db_read", "bulk_pii_export"]
+    },
+    "Finance Associate": {
+      "level": "L3",
+      "default_tools": ["google_workspace", "slack", "billing_invoice_create", "metabase_ro"],
+      "hitl_eligible_tools": ["payroll_db_read"],
+      "forbidden_tools": ["billing_invoice_approve", "aws_prod_ro", "aws_prod_admin", "github_enterprise"]
+    }
+  },
+  "tool_catalog": {
+    "google_workspace": {"name": "Google Workspace", "monthly_cost_inr": 675, "risk_tier": "LOW"},
+    "slack": {"name": "Slack Business+", "monthly_cost_inr": 1050, "risk_tier": "LOW"},
+    "github_read": {"name": "GitHub Read-Only", "monthly_cost_inr": 900, "risk_tier": "LOW"},
+    "github_enterprise": {"name": "GitHub Enterprise", "monthly_cost_inr": 1750, "risk_tier": "MEDIUM"},
+    "jira": {"name": "Atlassian Jira", "monthly_cost_inr": 700, "risk_tier": "LOW"},
+    "figma": {"name": "Figma Organization", "monthly_cost_inr": 1250, "risk_tier": "LOW"},
+    "metabase_ro": {"name": "Metabase BI (Read-Only)", "monthly_cost_inr": 900, "risk_tier": "MEDIUM"},
+    "crm_ro": {"name": "Enterprise CRM (Read)", "monthly_cost_inr": 2500, "risk_tier": "MEDIUM"},
+    "crm_rw": {"name": "Enterprise CRM (Read/Write)", "monthly_cost_inr": 4200, "risk_tier": "HIGH_HITL"},
+    "aws_staging": {"name": "AWS Staging IAM", "monthly_cost_inr": 1500, "risk_tier": "MEDIUM"},
+    "aws_prod_ro": {"name": "AWS Production (Read-Only JIT)", "monthly_cost_inr": 2200, "risk_tier": "HIGH_HITL"},
+    "aws_prod_admin": {"name": "AWS Production Admin", "monthly_cost_inr": 3500, "risk_tier": "HIGH_HITL"},
+    "billing_invoice_create": {"name": "Billing ERP (Invoice Create)", "monthly_cost_inr": 1800, "risk_tier": "MEDIUM"},
+    "billing_invoice_approve": {"name": "Billing ERP (Invoice Approve)", "monthly_cost_inr": 1800, "risk_tier": "HIGH_HITL"},
+    "payroll_db_read": {"name": "Payroll & Tax Vault", "monthly_cost_inr": 1400, "risk_tier": "HIGH_HITL"},
+    "bulk_pii_export": {"name": "Bulk Unmasked PII Export", "monthly_cost_inr": 0, "risk_tier": "FORBIDDEN"}
+  },
+  "sod_conflicts": [
+    {
+      "rule_id": "SOD-001",
+      "pair": ["billing_invoice_create", "billing_invoice_approve"],
+      "clause": "Section 12.1",
+      "reason": "Maker-Checker violation: Same identity cannot both create and approve invoices."
+    },
+    {
+      "rule_id": "SOD-002",
+      "pair": ["github_read", "aws_prod_admin"],
+      "clause": "Section 12.1",
+      "reason": "Privilege escalation conflict: Read-only engineering tier cannot hold AWS Prod Admin."
+    },
+    {
+      "rule_id": "SOD-003",
+      "pair": ["crm_ro", "bulk_pii_export"],
+      "clause": "Section 12.1 & 14.1",
+      "reason": "DPDP data minimization violation: Unmasked bulk PII export conflicts with scoped CRM read."
+    }
+  ]
+}
+

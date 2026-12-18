@@ -1,0 +1,12 @@
+[
+  {"asset_id": "AST-201", "type": "MacBook Pro 14 M3", "serial": "MBP-ACE-901", "assigned_to": "EMP-105", "status": "recovery_pending", "value_inr": 185000},
+  {"asset_id": "AST-202", "type": "MacBook Air M2", "serial": "MBA-ACE-442", "assigned_to": "EMP-103", "status": "assigned", "value_inr": 115000},
+  {"asset_id": "AST-203", "type": "ThinkPad X1 Carbon", "serial": "TPX-ACE-318", "assigned_to": "EMP-104", "status": "assigned", "value_inr": 135000},
+  {"asset_id": "AST-204", "type": "MacBook Air M2", "serial": "MBA-ACE-510", "assigned_to": "EMP-102", "status": "assigned", "value_inr": 115000},
+  {"asset_id": "AST-205", "type": "YubiKey 5C NFC", "serial": "YBK-ACE-887", "assigned_to": "EMP-105", "status": "recovery_pending", "value_inr": 6500},
+  {"asset_id": "AST-206", "type": "MacBook Pro 14 M3", "serial": "MBP-ACE-772", "assigned_to": "EMP-106", "status": "assigned", "value_inr": 185000},
+  {"asset_id": "AST-207", "type": "MacBook Pro 16 M3 Pro", "serial": "MBP-ACE-109", "assigned_to": "EMP-107", "status": "assigned", "value_inr": 245000},
+  {"asset_id": "AST-208", "type": "MacBook Pro 14 M3", "serial": "MBP-ACE-990", "assigned_to": null, "status": "in_stock", "value_inr": 185000},
+  {"asset_id": "AST-209", "type": "YubiKey 5C NFC", "serial": "YBK-ACE-991", "assigned_to": null, "status": "in_stock", "value_inr": 6500}
+]
+
