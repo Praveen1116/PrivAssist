@@ -12,6 +12,8 @@ import {
 import { api } from './api';
 import { CopilotView } from './components/CopilotView';
 import { HitlQueueView } from './components/HitlQueueView';
+import { RbacDirectoryView } from './components/RbacDirectoryView';
+import { RoiAuditView } from './components/RoiAuditView';
 import type { DashboardData } from './types';
 
 type TabKey = 'copilot' | 'hitl' | 'rbac' | 'roi';
@@ -155,15 +157,17 @@ export default function App() {
             onUpdated={refresh}
             onGoCopilot={() => setTab('copilot')}
           />
+        ) : tab === 'rbac' ? (
+          <RbacDirectoryView
+            employees={dash?.employees ?? []}
+            licenses={dash?.saas_licenses ?? []}
+            assets={dash?.it_assets ?? []}
+          />
+        ) : dash ? (
+          <RoiAuditView dash={dash} />
         ) : (
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-            <h1 className="text-lg font-semibold text-slate-100">
-              {navItems.find((n) => n.key === tab)?.label} — Ready for Next Part
-            </h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Loaded {dash?.metrics.total_employees ?? 0} employees, {dash?.metrics.active_seats ?? 0} active SaaS seats, and{' '}
-              {dash?.it_assets.length ?? 0} IT assets.
-            </p>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-400">
+            Start FastAPI (`uvicorn api:app --reload`) to load live ROI &amp; Audit data.
           </div>
         )}
       </main>
