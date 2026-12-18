@@ -19,7 +19,7 @@
       "user_id": "U002",
       "requester_name": "Priya Mehta",
       "requester_email": "priya.mehta@yahoo.com",
-      "raw_request_text": "I am terminating my relationship with DataVault. Please delete all my personal information and purge my invoice history.",
+      "raw_request_text": "I am terminating my relationship with AceVector. Please delete all my personal information and purge my invoice history.",
       "ground_truth_intent": "erasure",
       "identity_verified": true,
       "verification_method": "Registered Mobile OTP Verified",

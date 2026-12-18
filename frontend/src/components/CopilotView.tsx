@@ -132,7 +132,7 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
           <div className="mb-3 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
               <Sparkles className="h-4 w-4 text-indigo-400" />
-              Shark Tank Quick-Demo Scenarios
+              Enterprise Quick-Demo Scenarios
             </h2>
             <span className="text-[11px] text-slate-400">{scenarios.length} total cases</span>
           </div>
@@ -314,7 +314,7 @@ export function CopilotView({ employees, onCompleted, onGoHitl }: CopilotViewPro
             <Cpu className="mb-3 h-10 w-10 text-indigo-400/70" />
             <h3 className="text-base font-semibold text-slate-200">Ready to Orchestrate</h3>
             <p className="mt-1 max-w-md text-xs text-slate-400">
-              Pick a Shark Tank scenario on the left or enter any HR/DSAR request to watch parallel Fan-Out MCP agents,
+              Pick an enterprise scenario on the left or enter any HR/DSAR request to watch parallel Fan-Out MCP agents,
               RBAC/SoD guardrails, and Hybrid BM25+HNSW Policy RAG execute live.
             </p>
           </div>

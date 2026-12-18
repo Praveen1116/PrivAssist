@@ -1,4 +1,4 @@
-DataVault / AceVector Enterprise HR Operations, RBAC & Workforce Privacy Policy
+AceVector Enterprise HR Operations, RBAC & Workforce Privacy Policy
 Version 4.0 | Effective Date: 01 November 2026
 
 Section 11: Employee Onboarding & Role-Based Access Control (RBAC)
