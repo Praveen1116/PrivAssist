@@ -35,12 +35,16 @@ def reset_sandbox_state() -> dict[str, Any]:
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     for name in SEED_FILES:
         shutil.copy2(DATA_DIR / name, RUNTIME_DIR / name)
-    return {"status": "reset_complete", "files": list(SEED_FILES)}
+    (RUNTIME_DIR / "hitl_queue.json").write_text("[]", encoding="utf-8")
+    return {"status": "reset_complete", "files": list(SEED_FILES) + ["hitl_queue.json"]}
 
 
 def _read_rt(name: str) -> Any:
     _ensure_runtime()
-    return json.loads((RUNTIME_DIR / name).read_text(encoding="utf-8"))
+    path = RUNTIME_DIR / name
+    if not path.exists() and name == "hitl_queue.json":
+        path.write_text("[]", encoding="utf-8")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _write_rt(name: str, data: Any) -> None:
@@ -63,17 +67,18 @@ def get_runtime_snapshot() -> dict[str, Any]:
         "saas_licenses": _read_rt("saas_licenses.json"),
         "it_assets": _read_rt("it_assets.json"),
         "audit_log": _read_rt("audit_log.json"),
+        "hitl_queue": _read_rt("hitl_queue.json"),
     }
 
 
 @mcp.tool()
 def lookup_employee(emp_id: str = "", email: str = "") -> Optional[dict[str, Any]]:
-    """Looks up an employee record by emp_id or corporate/personal email."""
-    for emp in _read_rt("employees.json"):
-        if (emp_id and emp.get("emp_id") == emp_id) or (
-            email and email in (emp.get("email"), emp.get("personal_email"))
-        ):
-            return emp
+    """Looks up an employee record by emp_id first, falling back to corporate/personal email."""
+    employees = _read_rt("employees.json")
+    if emp_id:
+        return next((e for e in employees if e.get("emp_id") == emp_id), None)
+    if email:
+        return next((e for e in employees if email in (e.get("email"), e.get("personal_email"))), None)
     return None
 
 
