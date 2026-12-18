@@ -1,34 +1,46 @@
+"""Regex + field-level PII redaction engine under DPDP Act & Workforce Privacy Policy."""
+
 import copy
+import re
+from typing import Any
 
-def redact_records(records_found: dict) -> dict:
-    """Masks third-party referral personal data under Policy Section 2.4 & 7.4."""
+PII_PATTERNS = [
+    (re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b"), "[REDACTED_PAN]"),
+    (re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b"), "[REDACTED_AADHAAR]"),
+    (re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}[- ]?\d{6,18}\b"), "[REDACTED_BANK_ACCT]"),
+    (re.compile(r"(?:\+91[-\s]?)?[6-9]\d{9}\b"), "[REDACTED_PHONE]"),
+    (re.compile(r"\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\b"), "[REDACTED_EMAIL]"),
+]
+
+RESTRICTED_EMP_FIELDS = ("pan", "aadhaar_last4", "bank_account", "ctc_inr")
+
+
+def redact_text(text: str) -> str:
+    """Scrubs PAN, Aadhaar, bank accounts, phone numbers, and emails from raw text."""
+    out = text
+    for pattern, tag in PII_PATTERNS:
+        out = pattern.sub(tag, out)
+    return out
+
+
+def redact_records(records_found: dict[str, Any]) -> dict[str, Any]:
+    """Masks third-party referral PII in CRM exports under Policy Section 2.4 & 7.4."""
     redacted = copy.deepcopy(records_found)
-
-    # Redact CRM records (mask third-party referral details)
-    if "crm" in redacted:
-        for record in redacted["crm"]:
-            if "third_party_referral" in record and record["third_party_referral"]:
-                record["third_party_referral"] = "[REDACTED_THIRD_PARTY_REFERRAL]"
-
-    # Billing records don't contain third-party customer PII, but keep structure
-    if "billing" not in redacted:
-        redacted["billing"] = []
-
-    # Activity logs keep user's own logs, but can mask internal staff notes if present
-    if "activity_logs" not in redacted:
-        redacted["activity_logs"] = []
-
+    for record in redacted.get("crm", []):
+        if record.get("third_party_referral"):
+            record["third_party_referral"] = "[REDACTED_THIRD_PARTY_REFERRAL]"
+    redacted.setdefault("billing", [])
+    redacted.setdefault("activity_logs", [])
     return redacted
 
-if __name__ == "__main__":
-    sample_crm = [{
-        "user_id": "U001",
-        "name": "Rahul Sharma",
-        "email": "rahul.sharma@gmail.com",
-        "third_party_referral": "Amit Verma (amit.verma@gmail.com)"
-    }]
-    print("Testing Redaction Tool on CRM record...")
-    print("Before Redaction:", sample_crm[0]["third_party_referral"])
-    res = redact_records({"crm": sample_crm})
-    print("After Redaction: ", res["crm"][0]["third_party_referral"])
 
+def redact_employee_record(emp: dict[str, Any], mask_restricted: bool = True) -> dict[str, Any]:
+    """Masks restricted workforce PII (PAN, Aadhaar, bank, CTC, third-party referee) per Sec 14.1."""
+    clean = copy.deepcopy(emp)
+    if clean.get("third_party_referee"):
+        clean["third_party_referee"] = "[REDACTED_THIRD_PARTY_REFEREE]"
+    if mask_restricted:
+        for field in RESTRICTED_EMP_FIELDS:
+            if field in clean and clean[field] is not None:
+                clean[field] = "[REDACTED_RESTRICTED_PII]"
+    return clean
